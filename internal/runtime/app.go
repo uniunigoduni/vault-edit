@@ -70,11 +70,16 @@ func (a *App) Drive(ctx context.Context) (drive.Client, error) {
 		return client, nil
 	}
 
-	httpClient, err := a.Auth.HTTPClient(ctx)
+	// The Drive client is cached across requests, so its OAuth token source must not
+	// be bound to a request-scoped context. Individual Drive API calls still receive
+	// the caller's ctx, preserving per-request cancellation where it is appropriate.
+	clientCtx := context.Background()
+
+	httpClient, err := a.Auth.HTTPClient(clientCtx)
 	if err != nil {
 		return nil, err
 	}
-	googleDrive, err := drive.NewGoogle(ctx, httpClient)
+	googleDrive, err := drive.NewGoogle(clientCtx, httpClient)
 	if err != nil {
 		return nil, err
 	}
