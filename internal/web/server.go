@@ -16,6 +16,7 @@ import (
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
 	"vaultedit/internal/core"
+	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/runtime"
 	"vaultedit/internal/setup"
@@ -126,6 +127,20 @@ type saveRequest struct {
 	Snapshot *core.FileSnapshot `json:"snapshot"`
 }
 
+type draftSaveRequest struct {
+	ID              string             `json:"id"`
+	ParentID        string             `json:"parentId"`
+	Name            string             `json:"name"`
+	Content         string             `json:"content"`
+	OriginalName    string             `json:"originalName"`
+	OriginalContent string             `json:"originalContent"`
+	Snapshot        *core.FileSnapshot `json:"snapshot"`
+}
+
+type draftDriveSaveRequest struct {
+	ID string `json:"id"`
+}
+
 type createFolderRequest struct {
 	ParentID string `json:"parentId"`
 	Name     string `json:"name"`
@@ -152,8 +167,13 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/list", a.requireLogin(a.list))
 	mux.HandleFunc("/api/file", a.requireLogin(a.file))
 	mux.HandleFunc("/api/save", a.requireLogin(a.save))
+	mux.HandleFunc("/api/drafts", a.requireLogin(a.drafts))
+	mux.HandleFunc("/api/draft", a.requireLogin(a.draft))
+	mux.HandleFunc("/api/draft/save", a.requireLogin(a.draftSave))
 	mux.HandleFunc("/api/folder", a.requireLogin(a.folder))
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
+	mux.HandleFunc("/api/reset/oauth", a.requireLogin(a.resetOAuth))
+	mux.HandleFunc("/api/reset/vault", a.requireLogin(a.resetVault))
 }
 
 func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
@@ -435,6 +455,105 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, result)
 }
 
+func (a *apiServer) drafts(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	drafts, err := a.app.Drafts.List()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, drafts)
+}
+
+func (a *apiServer) draft(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodPost:
+		var req draftSaveRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		if strings.TrimSpace(req.ParentID) == "" {
+			writeError(w, http.StatusBadRequest, errors.New("parentIdが必要です"))
+			return
+		}
+		if strings.TrimSpace(req.Name) != "" && !core.ValidMarkdownBaseName(req.Name) {
+			writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
+			return
+		}
+		if err := a.app.Drafts.Save(draft.SaveRequest{
+			ID:              req.ID,
+			ParentID:        req.ParentID,
+			Name:            req.Name,
+			Content:         req.Content,
+			OriginalName:    req.OriginalName,
+			OriginalContent: req.OriginalContent,
+			Snapshot:        req.Snapshot,
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	case http.MethodDelete:
+		id := r.URL.Query().Get("id")
+		if err := a.app.Drafts.Delete(id); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+func (a *apiServer) draftSave(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req draftDriveSaveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	d, ok, err := a.app.Drafts.Get(req.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, errors.New("下書きが見つかりません"))
+		return
+	}
+	if !core.ValidMarkdownBaseName(d.Name) {
+		writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
+		ParentID: d.ParentID,
+		Name:     d.Name,
+		Content:  d.Content,
+		Snapshot: d.Snapshot,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if err := a.app.Drafts.Delete(d.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, result)
+}
+
 func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
@@ -472,6 +591,30 @@ func (a *apiServer) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.app.ResetAuthAndVault(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) resetOAuth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if err := a.app.ResetAuth(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) resetVault(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if err := a.app.ResetVaultRoot(); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

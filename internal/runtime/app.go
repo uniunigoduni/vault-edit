@@ -6,14 +6,16 @@ import (
 
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
+	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
 )
 
 const Version = "0.1.0"
 
 type App struct {
-	Paths config.Paths
-	Auth  *auth.Manager
+	Paths  config.Paths
+	Auth   *auth.Manager
+	Drafts *draft.Store
 
 	mu      sync.RWMutex
 	drive   drive.Client
@@ -23,9 +25,16 @@ type App struct {
 
 func New(paths config.Paths) *App {
 	return &App{
-		Paths: paths,
-		Auth:  auth.New(paths),
+		Paths:  paths,
+		Auth:   auth.New(paths),
+		Drafts: draft.NewStore(paths.DraftsFile),
 	}
+}
+
+func (a *App) SetDriveForTest(client drive.Client) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.drive = client
 }
 
 func (a *App) WebURL() string {
@@ -53,6 +62,20 @@ func (a *App) Config() (config.AppConfig, error) {
 
 func (a *App) SaveVaultRoot(id, name string) error {
 	return a.Paths.SaveConfig(config.AppConfig{VaultRootID: id, VaultRootName: name})
+}
+
+func (a *App) ResetAuth() error {
+	a.mu.Lock()
+	a.drive = nil
+	a.mu.Unlock()
+	return a.Paths.ResetAuth()
+}
+
+func (a *App) ResetVaultRoot() error {
+	a.mu.Lock()
+	a.drive = nil
+	a.mu.Unlock()
+	return a.Paths.ResetVaultRoot()
 }
 
 func (a *App) ResetAuthAndVault() error {

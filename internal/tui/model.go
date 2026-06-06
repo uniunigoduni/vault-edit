@@ -28,6 +28,7 @@ const (
 	screenEditor
 	screenDiscardConfirm
 	screenReset
+	screenResetConfirm
 	screenLoading
 )
 
@@ -41,6 +42,13 @@ type inputKind int
 const (
 	inputMarkdown inputKind = iota
 	inputFolder
+)
+
+type resetKind int
+
+const (
+	resetOAuth resetKind = iota
+	resetVault
 )
 
 type model struct {
@@ -67,6 +75,8 @@ type model struct {
 	inputErr  string
 	inputKind inputKind
 	editor    editorState
+
+	resetChoice resetKind
 }
 
 type setupMsg struct{}
@@ -104,7 +114,10 @@ type folderCreatedMsg struct {
 	result drive.CreateFolderResult
 	err    error
 }
-type resetMsg struct{ err error }
+type resetMsg struct {
+	kind resetKind
+	err  error
+}
 
 func New(app *runtime.App) tea.Model {
 	return model{
@@ -244,6 +257,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateDiscardConfirm(key)
 		case screenReset:
 			return m.updateReset(key)
+		case screenResetConfirm:
+			return m.updateResetConfirm(key)
 		}
 	}
 	return m, nil
@@ -270,6 +285,8 @@ func (m model) View() string {
 		return m.frame(m.viewDiscardConfirm())
 	case screenReset:
 		return m.frame(m.viewReset())
+	case screenResetConfirm:
+		return m.frame(m.viewResetConfirm())
 	default:
 		return m.frame("読み込み中...")
 	}
@@ -334,6 +351,7 @@ func (m model) updateVault(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "r":
 		m.screen = screenReset
+		m.resetChoice = resetOAuth
 	}
 	return m, nil
 }
@@ -358,9 +376,11 @@ func (m model) updateExplorer(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "r":
 		m.screen = screenReset
+		m.resetChoice = resetOAuth
 	case "enter":
 		if m.selected < 0 {
 			m.screen = screenReset
+			m.resetChoice = resetOAuth
 			return m, nil
 		}
 		if len(m.entries) == 0 {
@@ -463,13 +483,29 @@ func (m model) updateDiscardConfirm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) updateReset(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch key.String() {
-	case "y", "Y", "enter":
-		return m, resetCmd(m.app)
-	case "n", "N", "esc":
+	case "up", "down":
+		if m.resetChoice == resetOAuth {
+			m.resetChoice = resetVault
+		} else {
+			m.resetChoice = resetOAuth
+		}
+	case "enter":
+		m.screen = screenResetConfirm
+	case "esc", "n", "N":
 		m.screen = screenExplorer
 		if len(m.explorerPath) == 0 {
 			m.screen = screenVault
 		}
+	}
+	return m, nil
+}
+
+func (m model) updateResetConfirm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch key.String() {
+	case "y", "Y", "enter":
+		return m, resetCmd(m.app, m.resetChoice)
+	case "n", "N", "esc":
+		m.screen = screenReset
 	}
 	return m, nil
 }
@@ -595,7 +631,20 @@ func (m model) viewDiscardConfirm() string {
 }
 
 func (m model) viewReset() string {
+	rows := []string{
+		renderRow("OAuth認証をリセット", m.resetChoice == resetOAuth),
+		renderRow("ルートフォルダをリセット", m.resetChoice == resetVault),
+	}
+	return "リセットする項目を選んでください\n\n" + strings.Join(rows, "\n") + "\n\nEnter: 選択 / Esc: 戻る"
 	return "OAuth認証とvault設定をリセットしますか？\n\nはい: Enter / y\nいいえ: Esc / n"
+}
+
+func (m model) viewResetConfirm() string {
+	target := "OAuth認証"
+	if m.resetChoice == resetVault {
+		target = "ルートフォルダ"
+	}
+	return target + "をリセットしますか？\n\nはい: Enter / y\nいいえ: Esc / n"
 }
 
 func renderRow(label string, selected bool) string {
@@ -796,8 +845,11 @@ func createFolderCmd(app *runtime.App, parentID, name string) tea.Cmd {
 	}
 }
 
-func resetCmd(app *runtime.App) tea.Cmd {
+func resetCmd(app *runtime.App, kind resetKind) tea.Cmd {
 	return func() tea.Msg {
-		return resetMsg{err: app.ResetAuthAndVault()}
+		if kind == resetOAuth {
+			return resetMsg{kind: kind, err: app.ResetAuth()}
+		}
+		return resetMsg{kind: kind, err: app.ResetVaultRoot()}
 	}
 }

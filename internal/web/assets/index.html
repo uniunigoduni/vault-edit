@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=reset-split">
 </head>
 <body>
   <div id="progressBar" class="progressbar" aria-hidden="true"></div>
@@ -23,13 +23,17 @@
         <div id="urlLine" class="urlline"></div>
       </div>
       <div class="topactions">
-        <button id="logoutBtn" class="ghost hidden" type="button">Logout</button>
-        <button id="resetBtn" class="ghost hidden" type="button">Reset</button>
+        <button id="settingsBtn" class="iconbtn hidden" type="button" aria-label="設定" title="設定">⚙</button>
+        <div id="settingsMenu" class="settingsmenu hidden">
+          <button id="logoutBtn" type="button">Logout</button>
+          <button id="resetOAuthBtn" type="button">OAuthをリセット</button>
+          <button id="resetVaultBtn" type="button">ルートフォルダをリセット</button>
+        </div>
       </div>
     </header>
     <section id="status" class="status"></section>
     <section id="content" class="workspace"></section>
   </main>
-  <script src="/app.js"></script>
+  <script src="/app.js?v=reset-split"></script>
 </body>
 </html>
