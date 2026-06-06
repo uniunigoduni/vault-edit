@@ -7,6 +7,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/mattn/go-runewidth v0.0.16
 	golang.org/x/oauth2 v0.30.0
+	golang.org/x/term v0.33.0
 	google.golang.org/api v0.245.0
 )
 

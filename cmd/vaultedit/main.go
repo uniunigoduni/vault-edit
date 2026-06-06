@@ -3,8 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 
 	"vaultedit/internal/config"
 	"vaultedit/internal/runtime"
@@ -36,9 +39,35 @@ func main() {
 	}
 	defer webServer.Close()
 
+	if !hasInteractiveTerminal() {
+		runHeadless(app)
+		return
+	}
+
 	program := tea.NewProgram(tui.New(app), tea.WithAltScreen())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "vault-editを終了しました: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func hasInteractiveTerminal() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
+func runHeadless(app *runtime.App) {
+	fmt.Println("TTYがないためWeb UIのみで起動しています。")
+	lanURLs := app.WebLANURLs()
+	if len(lanURLs) == 0 {
+		fmt.Println("LAN用Web UI URLを検出できませんでした。")
+	} else {
+		for _, url := range lanURLs {
+			fmt.Println("Web UI:", url)
+		}
+	}
+	fmt.Println("Webログインパスワード:", app.Paths.WebPasswordFile)
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
 }

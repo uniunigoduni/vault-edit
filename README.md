@@ -70,6 +70,8 @@ There are no command-line options. If you pass arguments, the program exits.
 
 When the app starts, the CLI header shows the Web UI URL and the path to the Web UI password file.
 
+When started without a TTY, such as from systemd, vault-edit skips the CLI/TUI and runs the Web UI only. In that mode it stays running until the service is stopped, and prints the Web UI URL and password-file path to stdout, which can be checked with tools such as `journalctl -u vault-edit`.
+
 ## First-Time Setup
 
 On first run, vault-edit needs a Google OAuth client JSON file.
