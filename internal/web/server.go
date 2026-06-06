@@ -1,0 +1,502 @@
+package web
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"vaultedit/internal/auth"
+	"vaultedit/internal/config"
+	"vaultedit/internal/core"
+	"vaultedit/internal/drive"
+	"vaultedit/internal/runtime"
+	"vaultedit/internal/setup"
+)
+
+//go:embed assets/*
+var embeddedAssets embed.FS
+
+const (
+	defaultWebPort = 18231
+	maxPortRetries = 50
+)
+
+type Server struct {
+	server   *http.Server
+	listener net.Listener
+}
+
+func Start(app *runtime.App) (*Server, error) {
+	login, err := newLoginManager(app.Paths)
+	if err != nil {
+		return nil, err
+	}
+	listener, err := listenFixedPort()
+	if err != nil {
+		return nil, err
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	url := "http://127.0.0.1:" + strconv.Itoa(port)
+	lanURLs := lanURLs(port)
+	app.SetWebURLs(url, lanURLs)
+	_ = app.Paths.SaveWebPort(config.WebPort{
+		URL:          url,
+		LANURLs:      lanURLs,
+		Port:         port,
+		PasswordFile: app.Paths.WebPasswordFile,
+	})
+
+	mux := http.NewServeMux()
+	api := &apiServer{app: app, login: login}
+	api.mount(mux)
+
+	assets, err := fs.Sub(embeddedAssets, "assets")
+	if err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	mux.Handle("/", http.FileServer(http.FS(assets)))
+
+	server := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	wrapped := &Server{server: server, listener: listener}
+	go func() {
+		_ = server.Serve(listener)
+	}()
+	return wrapped, nil
+}
+
+func listenFixedPort() (net.Listener, error) {
+	var lastErr error
+	for port := defaultWebPort; port < defaultWebPort+maxPortRetries; port++ {
+		listener, err := net.Listen("tcp", "0.0.0.0:"+strconv.Itoa(port))
+		if err == nil {
+			return listener, nil
+		}
+		lastErr = err
+	}
+	return nil, fmt.Errorf("Web UI用ポート %d-%d を開けません: %w", defaultWebPort, defaultWebPort+maxPortRetries-1, lastErr)
+}
+
+func (s *Server) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return s.server.Shutdown(ctx)
+}
+
+type apiServer struct {
+	app   *runtime.App
+	login *loginManager
+}
+
+type statusResponse struct {
+	Version           string           `json:"version"`
+	WebURL            string           `json:"webUrl"`
+	LANURLs           []string         `json:"lanUrls"`
+	DataDir           string           `json:"dataDir"`
+	OAuthClientFile   string           `json:"oauthClientFile"`
+	WebPasswordFile   string           `json:"webPasswordFile"`
+	WebLoginRequired  bool             `json:"webLoginRequired"`
+	WebAuthenticated  bool             `json:"webAuthenticated"`
+	SetupHTML         string           `json:"setupHtml"`
+	OAuthClientExists bool             `json:"oauthClientExists"`
+	Authenticated     bool             `json:"authenticated"`
+	Vault             config.AppConfig `json:"vault"`
+}
+
+type selectVaultRequest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type saveRequest struct {
+	ParentID string             `json:"parentId"`
+	Name     string             `json:"name"`
+	Content  string             `json:"content"`
+	Snapshot *core.FileSnapshot `json:"snapshot"`
+}
+
+type createFolderRequest struct {
+	ParentID string `json:"parentId"`
+	Name     string `json:"name"`
+}
+
+type loginRequest struct {
+	Password string `json:"password"`
+}
+
+func (a *apiServer) mount(mux *http.ServeMux) {
+	mux.HandleFunc("/api/status", a.status)
+	mux.HandleFunc("/api/login", a.loginHandler)
+	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
+	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
+	mux.HandleFunc("/api/vault/folders", a.requireLogin(a.vaultFolders))
+	mux.HandleFunc("/api/vault/select", a.requireLogin(a.vaultSelect))
+	mux.HandleFunc("/api/list", a.requireLogin(a.list))
+	mux.HandleFunc("/api/file", a.requireLogin(a.file))
+	mux.HandleFunc("/api/save", a.requireLogin(a.save))
+	mux.HandleFunc("/api/folder", a.requireLogin(a.folder))
+	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
+}
+
+func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	webAuthenticated := a.isAuthenticated(r)
+	if !webAuthenticated {
+		writeJSON(w, statusResponse{
+			Version:          runtime.Version,
+			WebURL:           a.app.WebURL(),
+			LANURLs:          a.app.WebLANURLs(),
+			WebPasswordFile:  a.app.Paths.WebPasswordFile,
+			WebLoginRequired: true,
+			WebAuthenticated: false,
+		})
+		return
+	}
+	cfg, err := a.app.Config()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, statusResponse{
+		Version:           runtime.Version,
+		WebURL:            a.app.WebURL(),
+		LANURLs:           a.app.WebLANURLs(),
+		DataDir:           a.app.Paths.DataDir,
+		OAuthClientFile:   a.app.Paths.OAuthClientFile,
+		WebPasswordFile:   a.app.Paths.WebPasswordFile,
+		WebLoginRequired:  true,
+		WebAuthenticated:  true,
+		SetupHTML:         setup.HTML(a.app.Paths.OAuthClientFile),
+		OAuthClientExists: a.app.Auth.OAuthClientExists(),
+		Authenticated:     a.app.Auth.TokenExists(),
+		Vault:             cfg,
+	})
+}
+
+func (a *apiServer) loginHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req loginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if !a.login.checkPassword(req.Password) {
+		writeError(w, http.StatusUnauthorized, errors.New("パスワードが違います"))
+		return
+	}
+	token, err := a.login.createSession()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   7 * 24 * 60 * 60,
+	})
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) logoutHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		a.login.deleteSession(cookie.Value)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) authStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	session, err := a.app.Auth.Start(r.Context())
+	if err != nil {
+		if errors.Is(err, auth.ErrMissingOAuthClient) {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]any{"url": session.URL, "port": session.Port})
+}
+
+func (a *apiServer) vaultFolders(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	parentID := r.URL.Query().Get("parent")
+	if parentID == "" {
+		parentID = "root"
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	folders, err := client.ListFolders(r.Context(), parentID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, folders)
+}
+
+func (a *apiServer) vaultSelect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req selectVaultRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.ID) == "" || strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, errors.New("vault rootを選択してください"))
+		return
+	}
+	if err := a.app.SaveVaultRoot(req.ID, req.Name); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) list(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	folderID := r.URL.Query().Get("folder")
+	if folderID == "" {
+		cfg, err := a.app.Config()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		folderID = cfg.VaultRootID
+	}
+	if folderID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("vault rootが未設定です"))
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	files, err := client.ListChildren(r.Context(), folderID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	canGoParent := r.URL.Query().Get("parent") == "1"
+	writeJSON(w, core.BuildExplorerEntries(files, canGoParent))
+}
+
+func (a *apiServer) file(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	fileID := r.URL.Query().Get("id")
+	parentID := r.URL.Query().Get("parent")
+	if fileID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("file idが必要です"))
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	content, meta, err := client.DownloadText(r.Context(), fileID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"content": content,
+		"snapshot": core.FileSnapshot{
+			ID:           meta.ID,
+			ParentID:     parentID,
+			Name:         meta.Name,
+			ModifiedTime: meta.ModifiedTime,
+			MD5Checksum:  meta.MD5Checksum,
+		},
+	})
+}
+
+func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req saveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if !core.ValidMarkdownBaseName(req.Name) {
+		writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
+		ParentID: req.ParentID,
+		Name:     req.Name,
+		Content:  req.Content,
+		Snapshot: req.Snapshot,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, result)
+}
+
+func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req createFolderRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.ParentID) == "" {
+		writeError(w, http.StatusBadRequest, errors.New("parentIdが必要です"))
+		return
+	}
+	if !core.ValidFolderName(req.Name) {
+		writeError(w, http.StatusBadRequest, errors.New("フォルダ名が不正です"))
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err)
+		return
+	}
+	result, err := drive.CreateFolderUnique(r.Context(), client, req.ParentID, strings.TrimSpace(req.Name))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, result)
+}
+
+func (a *apiServer) reset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if err := a.app.ResetAuthAndVault(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func writeJSON(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func methodNotAllowed(w http.ResponseWriter) {
+	writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("method not allowed"))
+}
+
+func (a *apiServer) requireLogin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.isAuthenticated(r) {
+			writeError(w, http.StatusUnauthorized, errors.New("Web UIへのログインが必要です"))
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (a *apiServer) isAuthenticated(r *http.Request) bool {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return false
+	}
+	return a.login.validSession(cookie.Value)
+}
+
+func lanURLs(port int) []string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	urls := make([]string, 0)
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			var ip net.IP
+			switch v := addr.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			ip = ip.To4()
+			if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+				continue
+			}
+			urls = append(urls, "http://"+ip.String()+":"+strconv.Itoa(port))
+		}
+	}
+	return urls
+}
