@@ -70,6 +70,8 @@ go build -o dist/vault-edit ./cmd/vaultedit
 
 起動すると CLI 画面の上部に Web UI の URL と、Web UI ログインパスワードの保存場所が表示されます。
 
+systemd などTTYのない環境で起動した場合は、CLI/TUIを開かず、Web UIだけを起動して常駐します。この場合も Web UI URL とログインパスワードの保存場所は標準出力に表示され、`journalctl -u vault-edit` などで確認できます。
+
 ## 初回セットアップ
 
 初回起動時は Google OAuth client JSON が必要です。
