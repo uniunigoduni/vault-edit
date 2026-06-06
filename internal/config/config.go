@@ -16,6 +16,7 @@ const (
 	WebPortFileName     = "web_port.json"
 	WebPasswordFileName = "web_password.txt"
 	AuthURLFileName     = "auth_url.txt"
+	DraftsFileName      = "drafts.json"
 )
 
 type Paths struct {
@@ -28,6 +29,7 @@ type Paths struct {
 	WebPortFile     string
 	WebPasswordFile string
 	AuthURLFile     string
+	DraftsFile      string
 }
 
 type AppConfig struct {
@@ -67,6 +69,7 @@ func PathsFromExecutable(exe string) Paths {
 		WebPortFile:     filepath.Join(dataDir, WebPortFileName),
 		WebPasswordFile: filepath.Join(dataDir, WebPasswordFileName),
 		AuthURLFile:     filepath.Join(dataDir, AuthURLFileName),
+		DraftsFile:      filepath.Join(dataDir, DraftsFileName),
 	}
 }
 
@@ -115,13 +118,29 @@ func (p Paths) SaveWebPort(port WebPort) error {
 	return writeJSON(p.WebPortFile, port)
 }
 
-func (p Paths) ResetAuthAndVault() error {
-	for _, path := range []string{p.ConfigFile, p.TokenFile, p.WebPortFile, p.AuthURLFile} {
+func (p Paths) ResetAuth() error {
+	for _, path := range []string{p.TokenFile, p.AuthURLFile} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
 	return nil
+}
+
+func (p Paths) ResetVaultRoot() error {
+	for _, path := range []string{p.ConfigFile, p.DraftsFile} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p Paths) ResetAuthAndVault() error {
+	if err := p.ResetAuth(); err != nil {
+		return err
+	}
+	return p.ResetVaultRoot()
 }
 
 func writeJSON(path string, v any) error {

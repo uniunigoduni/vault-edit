@@ -8,6 +8,7 @@ vaultedit_data/
 **/web_password.txt
 **/web_port.json
 **/auth_url.txt
+**/drafts.json
 
 # Go build/test outputs
 .go-tmp/

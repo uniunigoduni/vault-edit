@@ -107,9 +107,38 @@ button.ghost {
 }
 
 .topactions {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.iconbtn {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.settingsmenu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+.settingsmenu button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 2px 0;
+  background: transparent;
+  text-align: left;
 }
 
 .brand {
@@ -185,6 +214,38 @@ button.ghost {
 .row-spacer {
   min-height: 40px;
   border-bottom: 1px solid var(--line);
+}
+
+.draftbox {
+  margin: 16px 12px 12px;
+  padding: 12px;
+  border: 1px solid rgba(255, 111, 125, 0.55);
+  border-radius: 6px;
+  background: rgba(255, 111, 125, 0.08);
+}
+
+.draftbox h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--danger);
+}
+
+.draftitem {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 111, 125, 0.24);
+}
+
+.draftitem strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.draftactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .editor {
