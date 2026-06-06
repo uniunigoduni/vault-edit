@@ -111,7 +111,13 @@ OAuth 認証は Desktop app の loopback 方式です。認証開始時に、一
 
 CLI に表示された認証 URL が端末上で折り返されて壊れる場合があります。そのときは Web UI から OAuth を開始するか、`vault-edit_data/auth_url.txt` に保存された URL を使ってください。
 
-SSH 先のマシンで vault-edit を動かしている場合は、OAuth 開始時に表示される callback ポートを手元の PC に転送します。
+同じ端末のブラウザで認証する場合は、Google 認証後に `127.0.0.1` の callback が自動で vault-edit に戻り、認証が完了します。
+
+ローカルネットワーク内の別端末から Web UI を開いて認証する場合は、Web UI の OAuth 画面で認証ページを開きます。Google 認証後にブラウザが `127.0.0.1` のエラー画面になったら、そのアドレスバーの URL 全体を Web UI の入力欄に貼り付けて「認証を完了」を押してください。CLI 操作や SSH ポートフォワードなしで `token.json` を作成できます。
+
+Google の Device flow は別端末認証に向いていますが、Google Drive では `drive.file` / `drive.appdata` などの限定スコープだけが対応対象です。vault-edit は既存 vault のフォルダ一覧取得と編集に full Drive scope が必要なため、現在の Desktop app OAuth client JSON を使い続けます。
+
+SSH 先のマシンで vault-edit を動かしていて CLI だけで認証したい場合は、OAuth 開始時に表示される callback ポートを手元の PC に転送します。
 
 ```sh
 ssh -L <port>:127.0.0.1:<port> <user>@<host>

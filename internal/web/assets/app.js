@@ -94,14 +94,25 @@ function renderAuth() {
   els.content.innerHTML = `<section class="setup">
     <h1>OAuth</h1>
     <button class="primary" id="authBtn" type="button">Start OAuth</button>
-    <p id="authLink"></p>
+    <div id="authLink"></div>
   </section>`;
   document.getElementById("authBtn").addEventListener("click", async () => {
     const result = await api("/api/auth/start", { method: "POST" });
     const link = document.getElementById("authLink");
-    link.innerHTML = `<a href="${result.url}" target="_blank" rel="noreferrer">認証ページを開く</a>
-      <code>ssh -L ${result.port}:127.0.0.1:${result.port} &lt;user&gt;@&lt;host&gt;</code>`;
-    setStatus("認証後にReloadします");
+    link.innerHTML = `<p><a href="${escapeAttr(result.url)}" target="_blank" rel="noreferrer">認証ページを開く</a></p>
+      <p>別端末で認証して <code>127.0.0.1</code> のエラー画面になった場合は、アドレスバーのURLをここに貼り付けてください。</p>
+      <form id="callbackForm" class="callbackform">
+        <input id="callbackUrlInput" type="url" inputmode="url" placeholder="http://127.0.0.1:.../oauth2callback?state=...&code=...">
+        <button class="primary" type="submit">認証を完了</button>
+      </form>`;
+    setStatus("認証ページを開いてください");
+    document.getElementById("callbackForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const callbackUrl = document.getElementById("callbackUrlInput").value;
+      await api("/api/auth/complete", { method: "POST", body: JSON.stringify({ callbackUrl }) });
+      setStatus("OAuth認証が完了しました");
+      await boot();
+    });
     const timer = setInterval(async () => {
       const next = await api("/api/status");
       if (next.authenticated) {

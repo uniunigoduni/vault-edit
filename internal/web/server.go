@@ -135,11 +135,18 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+type authCompleteRequest struct {
+	CallbackURL string `json:"callbackUrl"`
+	Code        string `json:"code"`
+	State       string `json:"state"`
+}
+
 func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", a.status)
 	mux.HandleFunc("/api/login", a.loginHandler)
 	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
 	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
+	mux.HandleFunc("/api/auth/complete", a.requireLogin(a.authComplete))
 	mux.HandleFunc("/api/vault/folders", a.requireLogin(a.vaultFolders))
 	mux.HandleFunc("/api/vault/select", a.requireLogin(a.vaultSelect))
 	mux.HandleFunc("/api/list", a.requireLogin(a.list))
@@ -251,6 +258,41 @@ func (a *apiServer) authStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"url": session.URL, "port": session.Port})
+}
+
+func (a *apiServer) authComplete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req authCompleteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	state := strings.TrimSpace(req.State)
+	if strings.TrimSpace(req.CallbackURL) != "" {
+		parsedCode, parsedState, err := auth.ParseCallbackURL(req.CallbackURL)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		code = parsedCode
+		state = parsedState
+	}
+	if err := a.app.Auth.Complete(context.Background(), code, state); err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, auth.ErrMissingOAuthCode), errors.Is(err, auth.ErrInvalidOAuthState):
+			status = http.StatusBadRequest
+		case errors.Is(err, auth.ErrNoActiveSession), errors.Is(err, auth.ErrOAuthCompleted):
+			status = http.StatusConflict
+		}
+		writeError(w, status, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (a *apiServer) vaultFolders(w http.ResponseWriter, r *http.Request) {

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,7 +22,13 @@ import (
 	"vaultedit/internal/config"
 )
 
-var ErrMissingOAuthClient = errors.New("oauth_client.json がありません")
+var (
+	ErrMissingOAuthClient = errors.New("oauth_client.json がありません")
+	ErrNoActiveSession    = errors.New("OAuth認証が開始されていません")
+	ErrOAuthCompleted     = errors.New("OAuth認証はすでに完了しています")
+	ErrMissingOAuthCode   = errors.New("OAuth code が返されませんでした")
+	ErrInvalidOAuthState  = errors.New("OAuth state が一致しません")
+)
 
 type Manager struct {
 	paths  config.Paths
@@ -32,9 +40,17 @@ type Session struct {
 	URL  string
 	Port int
 
-	done   chan error
-	once   sync.Once
-	onDone func()
+	state    string
+	verifier string
+	config   *oauth2.Config
+
+	done     chan error
+	once     sync.Once
+	onDone   func()
+	shutdown func()
+
+	mu        sync.Mutex
+	completed bool
 }
 
 func New(paths config.Paths) *Manager {
@@ -85,15 +101,20 @@ func (m *Manager) Start(ctx context.Context) (*Session, error) {
 		_ = listener.Close()
 		return nil, err
 	}
+	verifier := oauth2.GenerateVerifier()
 
 	session := &Session{
 		URL: cfg.AuthCodeURL(
 			state,
 			oauth2.AccessTypeOffline,
 			oauth2.ApprovalForce,
+			oauth2.S256ChallengeOption(verifier),
 		),
-		Port: port,
-		done: make(chan error, 1),
+		Port:     port,
+		state:    state,
+		verifier: verifier,
+		config:   cfg,
+		done:     make(chan error, 1),
 	}
 	if err := os.WriteFile(m.paths.AuthURLFile, []byte(session.URL+"\n"), 0600); err != nil {
 		_ = listener.Close()
@@ -108,42 +129,31 @@ func (m *Manager) Start(ctx context.Context) (*Session, error) {
 	}
 
 	server := &http.Server{}
-	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/oauth2callback" {
-			http.NotFound(w, r)
-			return
-		}
-		if r.URL.Query().Get("state") != state {
-			http.Error(w, "invalid OAuth state", http.StatusBadRequest)
-			session.finish(errors.New("invalid OAuth state"))
-			return
-		}
-		code := r.URL.Query().Get("code")
-		if code == "" {
-			err := errors.New("OAuth code が返されませんでした")
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			session.finish(err)
-			return
-		}
-		token, err := cfg.Exchange(context.Background(), code)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			session.finish(err)
-			return
-		}
-		if err := m.saveToken(token); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			session.finish(err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<!doctype html><meta charset=\"utf-8\"><title>vault-edit</title><p>vault-edit の認証が完了しました。このタブを閉じてCLIに戻ってください。</p>"))
-		session.finish(nil)
+	session.shutdown = func() {
 		go func() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			_ = server.Shutdown(shutdownCtx)
 		}()
+	}
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/oauth2callback" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := m.Complete(context.Background(), r.URL.Query().Get("code"), r.URL.Query().Get("state")); err != nil {
+			status := http.StatusInternalServerError
+			switch {
+			case errors.Is(err, ErrInvalidOAuthState), errors.Is(err, ErrMissingOAuthCode):
+				status = http.StatusBadRequest
+			case errors.Is(err, ErrNoActiveSession), errors.Is(err, ErrOAuthCompleted):
+				status = http.StatusConflict
+			}
+			http.Error(w, err.Error(), status)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte("<!doctype html><meta charset=\"utf-8\"><title>vault-edit</title><p>vault-edit の認証が完了しました。このタブを閉じてCLIに戻ってください。</p>"))
 	})
 
 	go func() {
@@ -155,6 +165,74 @@ func (m *Manager) Start(ctx context.Context) (*Session, error) {
 	m.active = session
 
 	return session, nil
+}
+
+func ParseCallbackURL(raw string) (code, state string, err error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", "", ErrMissingOAuthCode
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", "", err
+	}
+	values := parsed.Query()
+	code = strings.TrimSpace(values.Get("code"))
+	state = strings.TrimSpace(values.Get("state"))
+	if code == "" {
+		return "", "", ErrMissingOAuthCode
+	}
+	if state == "" {
+		return "", "", ErrInvalidOAuthState
+	}
+	return code, state, nil
+}
+
+func (m *Manager) Complete(ctx context.Context, code, state string) error {
+	code = strings.TrimSpace(code)
+	state = strings.TrimSpace(state)
+	if code == "" {
+		return ErrMissingOAuthCode
+	}
+
+	m.mu.Lock()
+	session := m.active
+	m.mu.Unlock()
+	if session == nil {
+		return ErrNoActiveSession
+	}
+	if state != session.state {
+		return ErrInvalidOAuthState
+	}
+
+	session.mu.Lock()
+	if session.completed {
+		session.mu.Unlock()
+		return ErrOAuthCompleted
+	}
+	session.completed = true
+	session.mu.Unlock()
+
+	token, err := session.config.Exchange(ctx, code, oauth2.VerifierOption(session.verifier))
+	if err != nil {
+		session.finish(err)
+		if session.shutdown != nil {
+			session.shutdown()
+		}
+		return err
+	}
+	if err := m.saveToken(token); err != nil {
+		session.finish(err)
+		if session.shutdown != nil {
+			session.shutdown()
+		}
+		return err
+	}
+	session.finish(nil)
+	if session.shutdown != nil {
+		session.shutdown()
+	}
+	return nil
 }
 
 func (s *Session) Done() <-chan error {

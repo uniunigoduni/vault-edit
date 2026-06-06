@@ -111,13 +111,19 @@ OAuth uses the Desktop app loopback flow. When OAuth starts, vault-edit opens a 
 
 Some terminals wrap or truncate the CLI authorization URL when you click it. If that happens, start OAuth from the Web UI or copy the full URL from `vault-edit_data/auth_url.txt`.
 
-If vault-edit is running on a remote machine over SSH, forward the callback port shown when OAuth starts:
+If you authenticate in a browser on the same machine, Google's redirect to the `127.0.0.1` callback returns to vault-edit automatically.
+
+If you authenticate from the Web UI on another local-network device, open the authorization page from the Web UI. After Google redirects the browser to a `127.0.0.1` error page, copy the full URL from the browser address bar, paste it into the Web UI OAuth field, and press `Complete OAuth`. This creates `token.json` without CLI interaction or SSH port forwarding.
+
+Google's Device flow is designed for separate-device authorization, but for Google Drive it only supports limited scopes such as `drive.file` and `drive.appdata`. vault-edit needs the full Drive scope to list and edit an existing vault, so it continues to use the Desktop app OAuth client JSON.
+
+If vault-edit is running on a remote machine over SSH and you want to authenticate from the CLI only, forward the callback port shown when OAuth starts:
 
 ```sh
 ssh -L <port>:127.0.0.1:<port> <user>@<host>
 ```
 
-For the first OAuth login, use a browser on the machine running vault-edit, or use SSH port forwarding. After `token.json` exists, you can use the Web UI from another device on the local network.
+After `token.json` exists, you can use the Web UI from another device on the local network.
 
 ## Choosing the Vault Root
 
