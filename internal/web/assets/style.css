@@ -296,7 +296,8 @@ textarea::placeholder {
   margin-top: 16px;
 }
 
-.loginform input {
+.loginform input,
+.callbackform input {
   min-height: 34px;
   width: min(340px, 60vw);
   background: #0f1218;
@@ -304,6 +305,18 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 8px 10px;
+}
+
+.callbackform {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.callbackform input {
+  width: min(620px, 100%);
 }
 
 .empty {

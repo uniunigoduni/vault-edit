@@ -44,7 +44,11 @@ func Plain(oauthClientPath string) string {
 7. 配置後、Enterを押して再チェックします。
 
 参考: Desktop app OAuthの公式説明
-%s`,
+%s
+
+別端末のWeb UIから認証する場合も、OAuth client JSONはDesktop app用のままで使います。
+Google認証後にブラウザが127.0.0.1のエラー画面になったら、そのURLをWeb UIへ貼り付けて認証を完了できます。
+GoogleのDevice flowはDriveの既存vault全体を扱うために必要なfull Drive scopeに対応していないため使いません。`,
 		CloudConsoleURL,
 		DriveAPIURL,
 		OAuthOverviewURL,
@@ -66,6 +70,8 @@ func HTML(oauthClientPath string) string {
 </ol>
 <code>%s</code>
 <p>設定をやり直したい場合は、実行ファイル横の <code>vault-edit_data</code> フォルダを削除してください。</p>
+<p>別端末のWeb UIから認証する場合も、OAuth client JSONはDesktop app用のままで使います。Google認証後にブラウザが <code>127.0.0.1</code> のエラー画面になったら、そのURLをWeb UIへ貼り付けて認証を完了できます。</p>
+<p>GoogleのDevice flowはDriveの既存vault全体を扱うために必要なfull Drive scopeに対応していないため使いません。</p>
 <p>参考: <a href="%s" target="_blank" rel="noreferrer">OAuth 2.0 for iOS &amp; Desktop Apps</a></p>`,
 		CloudConsoleURL,
 		DriveAPIURL,
