@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151922">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="vault-edit">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>vault-edit</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="progressBar" class="progressbar" aria-hidden="true"></div>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brandblock">
+        <div class="brand">vault-edit <span id="version"></span></div>
+        <div id="urlLine" class="urlline"></div>
+      </div>
+      <div class="topactions">
+        <button id="logoutBtn" class="ghost hidden" type="button">Logout</button>
+        <button id="resetBtn" class="ghost hidden" type="button">Reset</button>
+      </div>
+    </header>
+    <section id="status" class="status"></section>
+    <section id="content" class="workspace"></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

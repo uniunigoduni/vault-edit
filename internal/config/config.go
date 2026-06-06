@@ -1,0 +1,137 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const (
+	DataDirName         = "vault-edit_data"
+	ConfigFileName      = "config.json"
+	TokenFileName       = "token.json"
+	OAuthClientFileName = "oauth_client.json"
+	WebPortFileName     = "web_port.json"
+	WebPasswordFileName = "web_password.txt"
+	AuthURLFileName     = "auth_url.txt"
+)
+
+type Paths struct {
+	ExePath         string
+	ExeDir          string
+	DataDir         string
+	ConfigFile      string
+	TokenFile       string
+	OAuthClientFile string
+	WebPortFile     string
+	WebPasswordFile string
+	AuthURLFile     string
+}
+
+type AppConfig struct {
+	VaultRootID   string `json:"vaultRootId"`
+	VaultRootName string `json:"vaultRootName"`
+}
+
+type WebPort struct {
+	URL          string   `json:"url"`
+	LANURLs      []string `json:"lanUrls"`
+	Port         int      `json:"port"`
+	PasswordFile string   `json:"passwordFile"`
+}
+
+func ResolvePaths() (Paths, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return Paths{}, err
+	}
+	exe, err = filepath.EvalSymlinks(exe)
+	if err != nil {
+		return Paths{}, err
+	}
+	return PathsFromExecutable(exe), nil
+}
+
+func PathsFromExecutable(exe string) Paths {
+	exeDir := filepath.Dir(exe)
+	dataDir := filepath.Join(exeDir, DataDirName)
+	return Paths{
+		ExePath:         exe,
+		ExeDir:          exeDir,
+		DataDir:         dataDir,
+		ConfigFile:      filepath.Join(dataDir, ConfigFileName),
+		TokenFile:       filepath.Join(dataDir, TokenFileName),
+		OAuthClientFile: filepath.Join(dataDir, OAuthClientFileName),
+		WebPortFile:     filepath.Join(dataDir, WebPortFileName),
+		WebPasswordFile: filepath.Join(dataDir, WebPasswordFileName),
+		AuthURLFile:     filepath.Join(dataDir, AuthURLFileName),
+	}
+}
+
+func (p Paths) Ensure() error {
+	if err := os.MkdirAll(p.DataDir, 0700); err != nil {
+		return err
+	}
+	probe := filepath.Join(p.DataDir, ".write-test")
+	if err := os.WriteFile(probe, []byte("ok"), 0600); err != nil {
+		return fmt.Errorf("%s に書き込めません: %w", p.DataDir, err)
+	}
+	_ = os.Remove(probe)
+	return nil
+}
+
+func (p Paths) OAuthClientExists() bool {
+	_, err := os.Stat(p.OAuthClientFile)
+	return err == nil
+}
+
+func (p Paths) TokenExists() bool {
+	_, err := os.Stat(p.TokenFile)
+	return err == nil
+}
+
+func (p Paths) LoadConfig() (AppConfig, error) {
+	b, err := os.ReadFile(p.ConfigFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return AppConfig{}, nil
+	}
+	if err != nil {
+		return AppConfig{}, err
+	}
+	var cfg AppConfig
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return AppConfig{}, err
+	}
+	return cfg, nil
+}
+
+func (p Paths) SaveConfig(cfg AppConfig) error {
+	return writeJSON(p.ConfigFile, cfg)
+}
+
+func (p Paths) SaveWebPort(port WebPort) error {
+	return writeJSON(p.WebPortFile, port)
+}
+
+func (p Paths) ResetAuthAndVault() error {
+	for _, path := range []string{p.ConfigFile, p.TokenFile, p.WebPortFile, p.AuthURLFile} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

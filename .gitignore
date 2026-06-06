@@ -1,0 +1,36 @@
+# Local runtime state and credentials
+vault-edit_data/
+vaultedit_data/
+**/vault-edit_data/
+**/vaultedit_data/
+**/oauth_client.json
+**/token.json
+**/web_password.txt
+**/web_port.json
+**/auth_url.txt
+
+# Go build/test outputs
+.go-tmp/
+*.test
+*.out
+coverage.out
+coverage/
+
+# Root-level binaries from quick local builds
+/vault-edit
+/vaultedit
+/vault-edit.exe
+/vaultedit.exe
+
+# Keep a convenient prebuilt Windows binary, but ignore other dist output.
+/dist/*
+!/dist/
+!/dist/vault-edit.exe
+
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
