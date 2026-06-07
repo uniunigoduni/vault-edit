@@ -286,7 +286,7 @@ function renderEditor(doc) {
   pane.className = "editor";
   pane.innerHTML = `<div class="editorbar">
     <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
-    <button class="primary" id="saveBtn" type="button">Save</button>
+    <button class="primary" id="saveBtn" type="button">保存</button>
     <button id="discardBtn" type="button">戻る</button>
     <span id="discardConfirm" class="confirm hidden">
       変更を破棄しますか？
