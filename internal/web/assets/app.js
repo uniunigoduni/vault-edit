@@ -8,19 +8,32 @@ const state = {
   pendingRequests: 0
 };
 const mobileQuery = window.matchMedia("(max-width: 760px)");
+const fontStorageKey = "vault-edit-font-choice";
+const fontChoices = new Set(["gothic", "mincho"]);
+const defaultFontChoice = "gothic";
 
 const els = {
   version: document.getElementById("version"),
   status: document.getElementById("status"),
   content: document.getElementById("content"),
+  list: document.getElementById("listPane"),
   settings: document.getElementById("settingsBtn"),
   settingsMenu: document.getElementById("settingsMenu"),
+  fontButtons: document.querySelectorAll("[data-font-choice]"),
   resetOAuth: document.getElementById("resetOAuthBtn"),
   resetVault: document.getElementById("resetVaultBtn"),
   logout: document.getElementById("logoutBtn"),
   progress: document.getElementById("progressBar"),
   urlLine: document.getElementById("urlLine")
 };
+
+applyFontChoice(loadFontChoice());
+
+els.fontButtons.forEach(button => {
+  button.addEventListener("click", () => {
+    saveFontChoice(button.dataset.fontChoice);
+  });
+});
 
 els.settings.addEventListener("click", event => {
   event.stopPropagation();
@@ -94,7 +107,7 @@ async function boot() {
 }
 
 function renderLogin() {
-  showExplorerMode();
+  showSetupMode();
   setStatus("Web UIへのログインが必要です");
   const lan = (state.status.lanUrls || []).map(url => `<code>${escapeHTML(url)}</code>`).join("");
   els.content.innerHTML = `<section class="setup">
@@ -117,7 +130,7 @@ function renderLogin() {
 }
 
 function renderMissingClient() {
-  showExplorerMode();
+  showSetupMode();
   setStatus("OAuthクライアントJSONを配置してください");
   els.content.innerHTML = `<section class="setup">
     ${state.status.setupHtml}
@@ -127,7 +140,7 @@ function renderMissingClient() {
 }
 
 function renderAuth() {
-  showExplorerMode();
+  showSetupMode();
   setStatus("OAuth認証が必要です");
   els.content.innerHTML = `<section class="setup">
     <h1>OAuth</h1>
@@ -171,8 +184,9 @@ async function renderVaultPicker(path) {
   for (const folder of folders) {
     rows.push(`<button class="row" data-action="folder" data-id="${escapeAttr(folder.id)}" data-name="${escapeAttr(folder.name)}">📁 ${escapeHTML(folder.name)}</button>`);
   }
-  els.content.innerHTML = `<section class="list">${rows.join("")}</section><section class="empty"></section>`;
-  els.content.querySelectorAll(".row").forEach(row => {
+  els.list.innerHTML = rows.join("");
+  renderEmptyEditorPane();
+  els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
       const action = row.dataset.action;
       if (action === "select") {
@@ -205,8 +219,9 @@ async function renderExplorer(message = "") {
     if (entry.kind === "other") label = `□ ${label}`;
     return `<button class="row" data-index="${i}">${escapeHTML(label)}</button>`;
   });
-  els.content.innerHTML = `<section class="list">${leadingSpacer}${rows.join("")}${renderDraftWarning()}</section><section id="editorPane" class="empty"></section>`;
-  els.content.querySelectorAll(".row").forEach(row => {
+  els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDraftWarning()}`;
+  renderEmptyEditorPane();
+  els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
       const entry = entries[Number(row.dataset.index)];
       if (entry.kind === "parent") {
@@ -232,7 +247,7 @@ async function renderExplorer(message = "") {
       }
     });
   });
-  els.content.querySelectorAll("[data-draft-action]").forEach(button => {
+  els.list.querySelectorAll("[data-draft-action]").forEach(button => {
     button.addEventListener("click", async () => {
       const draft = state.drafts.find(item => item.id === button.dataset.id);
       if (!draft) return;
@@ -263,7 +278,11 @@ async function renderExplorer(message = "") {
 function renderEditor(doc) {
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
-  const pane = document.getElementById("editorPane");
+  let pane = document.getElementById("editorPane");
+  if (!pane) {
+    renderEmptyEditorPane();
+    pane = document.getElementById("editorPane");
+  }
   pane.className = "editor";
   pane.innerHTML = `<div class="editorbar">
     <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
@@ -310,7 +329,17 @@ function renderEditor(doc) {
 }
 
 function showExplorerMode() {
+  document.body.classList.remove("mobile-editor", "setup-mode");
+}
+
+function showSetupMode() {
   document.body.classList.remove("mobile-editor");
+  document.body.classList.add("setup-mode");
+  els.list.innerHTML = "";
+}
+
+function renderEmptyEditorPane() {
+  els.content.innerHTML = `<section id="editorPane" class="empty"></section>`;
 }
 
 async function saveEditor() {
@@ -528,6 +557,34 @@ function renderHeaderURL() {
   }
   const safeURL = escapeAttr(lan[0]);
   els.urlLine.innerHTML = `LAN: <a href="${safeURL}">${escapeHTML(lan[0])}</a>`;
+}
+
+function loadFontChoice() {
+  try {
+    const saved = localStorage.getItem(fontStorageKey);
+    return fontChoices.has(saved) ? saved : defaultFontChoice;
+  } catch {
+    return defaultFontChoice;
+  }
+}
+
+function saveFontChoice(choice) {
+  const next = fontChoices.has(choice) ? choice : defaultFontChoice;
+  try {
+    localStorage.setItem(fontStorageKey, next);
+  } catch {}
+  applyFontChoice(next);
+}
+
+function applyFontChoice(choice) {
+  const next = fontChoices.has(choice) ? choice : defaultFontChoice;
+  document.body.classList.toggle("font-gothic", next === "gothic");
+  document.body.classList.toggle("font-mincho", next === "mincho");
+  els.fontButtons.forEach(button => {
+    const selected = button.dataset.fontChoice === next;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
 }
 
 function escapeHTML(value) {
