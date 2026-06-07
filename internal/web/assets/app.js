@@ -7,7 +7,7 @@ const state = {
   draftPromise: null,
   pendingRequests: 0
 };
-const mobileQuery = window.matchMedia("(max-width: 760px)");
+const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
 const fontChoices = new Set(["gothic", "mincho"]);
 const defaultFontChoice = "gothic";
