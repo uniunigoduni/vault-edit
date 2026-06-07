@@ -463,7 +463,7 @@ body.setup-mode .contentpane {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   body {
     overflow: hidden;
   }
@@ -505,27 +505,39 @@ body.setup-mode .contentpane {
   }
 
   body.setup-mode .shell {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    display: block;
   }
 
   body.setup-mode .explorercol {
-    height: auto;
-    grid-template-rows: auto auto;
-  }
-
-  body.setup-mode .list {
     display: none;
   }
 
   body.setup-mode .contentpane {
     display: block;
-    height: auto;
+    width: 100%;
+    height: 100vh;
     overflow: auto;
   }
 
   body.setup-mode .setup {
     max-width: none;
+    min-height: 100vh;
+    padding: 18px 14px;
+  }
+
+  .loginform {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .loginform input,
+  .loginform button {
+    width: 100%;
+  }
+
+  .loginform input,
+  .callbackform input {
+    width: 100%;
   }
 
   body.mobile-editor .explorercol {
