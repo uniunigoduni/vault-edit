@@ -12,28 +12,38 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=reset-split">
+  <link rel="stylesheet" href="/style.css?v=sidebar-header">
 </head>
 <body>
   <div id="progressBar" class="progressbar" aria-hidden="true"></div>
   <main class="shell">
-    <header class="topbar">
-      <div class="brandblock">
-        <div class="brand">vault-edit <span id="version"></span></div>
-        <div id="urlLine" class="urlline"></div>
-      </div>
-      <div class="topactions">
-        <button id="settingsBtn" class="iconbtn hidden" type="button" aria-label="設定" title="設定">⚙</button>
-        <div id="settingsMenu" class="settingsmenu hidden">
-          <button id="logoutBtn" type="button">Logout</button>
-          <button id="resetOAuthBtn" type="button">OAuthをリセット</button>
-          <button id="resetVaultBtn" type="button">ルートフォルダをリセット</button>
+    <aside class="explorercol">
+      <header class="topbar">
+        <div class="brandblock">
+          <div class="brand">vault-edit <span id="version"></span></div>
+          <div id="urlLine" class="urlline"></div>
         </div>
-      </div>
-    </header>
-    <section id="status" class="status"></section>
-    <section id="content" class="workspace"></section>
+        <div class="topactions">
+          <button id="settingsBtn" class="iconbtn hidden" type="button" aria-label="設定" title="設定">⚙</button>
+          <div id="settingsMenu" class="settingsmenu hidden">
+            <div class="settingsgroup" role="group" aria-labelledby="fontSettingLabel">
+              <div id="fontSettingLabel" class="settingslabel">フォント</div>
+              <div class="fonttoggle">
+                <button type="button" data-font-choice="gothic" aria-pressed="true">ゴシック</button>
+                <button type="button" data-font-choice="mincho" aria-pressed="false">明朝</button>
+              </div>
+            </div>
+            <button id="logoutBtn" type="button">Logout</button>
+            <button id="resetOAuthBtn" type="button">OAuthをリセット</button>
+            <button id="resetVaultBtn" type="button">ルートフォルダをリセット</button>
+          </div>
+        </div>
+      </header>
+      <section id="status" class="status"></section>
+      <section id="listPane" class="list"></section>
+    </aside>
+    <section id="content" class="contentpane"></section>
   </main>
-  <script src="/app.js?v=reset-split"></script>
+  <script src="/app.js?v=sidebar-header"></script>
 </body>
 </html>
