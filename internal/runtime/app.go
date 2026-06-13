@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"vaultedit/internal/auth"
@@ -83,6 +84,19 @@ func (a *App) ResetAuthAndVault() error {
 	a.drive = nil
 	a.mu.Unlock()
 	return a.Paths.ResetAuthAndVault()
+}
+
+func (a *App) HandleAuthError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if !auth.IsReauthRequired(err) {
+		return err
+	}
+	if resetErr := a.ResetAuth(); resetErr != nil {
+		return fmt.Errorf("%w token.json の削除に失敗しました: %v", auth.ErrOAuthReauthRequired, resetErr)
+	}
+	return auth.ErrOAuthReauthRequired
 }
 
 func (a *App) Drive(ctx context.Context) (drive.Client, error) {

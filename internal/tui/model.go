@@ -167,6 +167,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, loadVaultFoldersCmd(m.app, []pathItem{{ID: "root", Name: "マイドライブ"}})
 	case foldersLoadedMsg:
 		if msg.err != nil {
+			if next, cmd, ok := m.handleReauthRequired(msg.err); ok {
+				return next, cmd
+			}
 			m.err = msg.err.Error()
 			return m, nil
 		}
@@ -178,6 +181,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case explorerLoadedMsg:
 		if msg.err != nil {
+			if next, cmd, ok := m.handleReauthRequired(msg.err); ok {
+				return next, cmd
+			}
 			m.err = msg.err.Error()
 			return m, nil
 		}
@@ -194,6 +200,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case fileLoadedMsg:
 		if msg.err != nil {
+			if next, cmd, ok := m.handleReauthRequired(msg.err); ok {
+				return next, cmd
+			}
 			m.err = msg.err.Error()
 			m.screen = screenExplorer
 			return m, nil
@@ -205,6 +214,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case savedMsg:
 		if msg.err != nil {
+			if next, cmd, ok := m.handleReauthRequired(msg.err); ok {
+				return next, cmd
+			}
 			m.err = msg.err.Error()
 			m.screen = screenEditor
 			return m, nil
@@ -213,6 +225,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, loadExplorerCmd(m.app, m.explorerPath)
 	case folderCreatedMsg:
 		if msg.err != nil {
+			if next, cmd, ok := m.handleReauthRequired(msg.err); ok {
+				return next, cmd
+			}
 			m.err = msg.err.Error()
 			m.screen = screenExplorer
 			return m, nil
@@ -290,6 +305,18 @@ func (m model) View() string {
 	default:
 		return m.frame("読み込み中...")
 	}
+}
+
+func (m model) handleReauthRequired(err error) (tea.Model, tea.Cmd, bool) {
+	if !errors.Is(err, auth.ErrOAuthReauthRequired) {
+		return m, nil, false
+	}
+	m.screen = screenAuth
+	m.authURL = ""
+	m.authPort = 0
+	m.err = err.Error()
+	m.status = "OAuth認証をやり直してください"
+	return m, startAuthCmd(m.app), true
 }
 
 func (m model) updateSetup(key tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -766,9 +793,10 @@ func loadVaultFoldersCmd(app *runtime.App, path []pathItem) tea.Cmd {
 func loadVaultFolders(app *runtime.App, path []pathItem) tea.Msg {
 	client, err := app.Drive(context.Background())
 	if err != nil {
-		return foldersLoadedMsg{err: err}
+		return foldersLoadedMsg{err: app.HandleAuthError(err)}
 	}
 	folders, err := client.ListFolders(context.Background(), path[len(path)-1].ID)
+	err = app.HandleAuthError(err)
 	return foldersLoadedMsg{path: path, folders: folders, err: err}
 }
 
@@ -782,11 +810,11 @@ func loadExplorerCmd(app *runtime.App, path []pathItem) tea.Cmd {
 func loadExplorer(app *runtime.App, path []pathItem) tea.Msg {
 	client, err := app.Drive(context.Background())
 	if err != nil {
-		return explorerLoadedMsg{err: err}
+		return explorerLoadedMsg{err: app.HandleAuthError(err)}
 	}
 	files, err := client.ListChildren(context.Background(), path[len(path)-1].ID)
 	if err != nil {
-		return explorerLoadedMsg{err: err}
+		return explorerLoadedMsg{err: app.HandleAuthError(err)}
 	}
 	entries := core.BuildExplorerEntries(files, len(path) > 1)
 	return explorerLoadedMsg{path: path, entries: entries}
@@ -796,11 +824,11 @@ func loadFileCmd(app *runtime.App, parentID string, file core.FileMeta) tea.Cmd 
 	return func() tea.Msg {
 		client, err := app.Drive(context.Background())
 		if err != nil {
-			return fileLoadedMsg{err: err}
+			return fileLoadedMsg{err: app.HandleAuthError(err)}
 		}
 		content, meta, err := client.DownloadText(context.Background(), file.ID)
 		if err != nil {
-			return fileLoadedMsg{err: err}
+			return fileLoadedMsg{err: app.HandleAuthError(err)}
 		}
 		return fileLoadedMsg{
 			name:     meta.Name,
@@ -821,7 +849,7 @@ func saveEditorCmd(app *runtime.App, editor editorState) tea.Cmd {
 	return func() tea.Msg {
 		client, err := app.Drive(context.Background())
 		if err != nil {
-			return savedMsg{err: err}
+			return savedMsg{err: app.HandleAuthError(err)}
 		}
 		wasNew := editor.snapshot == nil
 		result, err := drive.SaveMarkdown(context.Background(), client, drive.SaveRequest{
@@ -830,6 +858,7 @@ func saveEditorCmd(app *runtime.App, editor editorState) tea.Cmd {
 			Content:  editor.value(),
 			Snapshot: editor.snapshot,
 		})
+		err = app.HandleAuthError(err)
 		return savedMsg{result: result, wasNew: wasNew, err: err}
 	}
 }
@@ -838,9 +867,10 @@ func createFolderCmd(app *runtime.App, parentID, name string) tea.Cmd {
 	return func() tea.Msg {
 		client, err := app.Drive(context.Background())
 		if err != nil {
-			return folderCreatedMsg{err: err}
+			return folderCreatedMsg{err: app.HandleAuthError(err)}
 		}
 		result, err := drive.CreateFolderUnique(context.Background(), client, parentID, name)
+		err = app.HandleAuthError(err)
 		return folderCreatedMsg{result: result, err: err}
 	}
 }

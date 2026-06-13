@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/oauth2"
+
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
 	"vaultedit/internal/core"
@@ -269,6 +271,64 @@ func TestSplitResetEndpoints(t *testing.T) {
 	}
 }
 
+func TestOAuthInvalidGrantClearsTokenAndReturnsReauthCode(t *testing.T) {
+	paths := testWebPaths(t, "http://example.test/token")
+	if err := os.WriteFile(paths.TokenFile, []byte(`{"access_token":"x","refresh_token":"r"}`), 0600); err != nil {
+		t.Fatalf("write token: %v", err)
+	}
+	if err := os.WriteFile(paths.AuthURLFile, []byte("http://example.test/auth\n"), 0600); err != nil {
+		t.Fatalf("write auth url: %v", err)
+	}
+	if err := paths.SaveConfig(config.AppConfig{VaultRootID: "root", VaultRootName: "Root"}); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+	if err := os.WriteFile(paths.DraftsFile, []byte(`[]`), 0600); err != nil {
+		t.Fatalf("write drafts: %v", err)
+	}
+
+	app := runtime.New(paths)
+	client := newWebFakeDrive()
+	client.listChildrenErr = &oauth2.RetrieveError{
+		ErrorCode:        "invalid_grant",
+		ErrorDescription: "Token has been expired or revoked.",
+	}
+	app.SetDriveForTest(client)
+
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/list?folder=root", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"oauth_reauth_required"`) {
+		t.Fatalf("missing reauth code in body=%s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "OAuth認証をやり直してください") {
+		t.Fatalf("missing user-facing reason in body=%s", rec.Body.String())
+	}
+	if _, err := os.Stat(paths.TokenFile); !os.IsNotExist(err) {
+		t.Fatalf("token still exists or unexpected error: %v", err)
+	}
+	if _, err := os.Stat(paths.AuthURLFile); !os.IsNotExist(err) {
+		t.Fatalf("auth url still exists or unexpected error: %v", err)
+	}
+	if _, err := os.Stat(paths.ConfigFile); err != nil {
+		t.Fatalf("config should remain after auth reset: %v", err)
+	}
+	if _, err := os.Stat(paths.DraftsFile); err != nil {
+		t.Fatalf("drafts should remain after auth reset: %v", err)
+	}
+}
+
 func testWebPaths(t *testing.T, tokenURL string) config.Paths {
 	t.Helper()
 	root := t.TempDir()
@@ -317,9 +377,10 @@ func stopAuthSession(t *testing.T, manager *auth.Manager, session *auth.Session)
 }
 
 type webFakeDrive struct {
-	children map[string][]core.FileMeta
-	files    map[string]core.FileMeta
-	content  map[string]string
+	children        map[string][]core.FileMeta
+	files           map[string]core.FileMeta
+	content         map[string]string
+	listChildrenErr error
 }
 
 func newWebFakeDrive() *webFakeDrive {
@@ -331,6 +392,9 @@ func newWebFakeDrive() *webFakeDrive {
 }
 
 func (f *webFakeDrive) ListChildren(ctx context.Context, parentID string) ([]core.FileMeta, error) {
+	if f.listChildrenErr != nil {
+		return nil, f.listChildrenErr
+	}
 	return append([]core.FileMeta(nil), f.children[parentID]...), nil
 }
 

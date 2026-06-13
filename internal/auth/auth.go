@@ -23,11 +23,12 @@ import (
 )
 
 var (
-	ErrMissingOAuthClient = errors.New("oauth_client.json がありません")
-	ErrNoActiveSession    = errors.New("OAuth認証が開始されていません")
-	ErrOAuthCompleted     = errors.New("OAuth認証はすでに完了しています")
-	ErrMissingOAuthCode   = errors.New("OAuth code が返されませんでした")
-	ErrInvalidOAuthState  = errors.New("OAuth state が一致しません")
+	ErrMissingOAuthClient  = errors.New("oauth_client.json がありません")
+	ErrNoActiveSession     = errors.New("OAuth認証が開始されていません")
+	ErrOAuthCompleted      = errors.New("OAuth認証はすでに完了しています")
+	ErrMissingOAuthCode    = errors.New("OAuth code が返されませんでした")
+	ErrInvalidOAuthState   = errors.New("OAuth state が一致しません")
+	ErrOAuthReauthRequired = errors.New("Google Drive のOAuth認証トークンが期限切れ、または取り消されています。OAuth認証をやり直してください。")
 )
 
 type Manager struct {
@@ -75,6 +76,22 @@ func (m *Manager) HTTPClient(ctx context.Context) (*http.Client, error) {
 		return nil, err
 	}
 	return cfg.Client(ctx, token), nil
+}
+
+func IsReauthRequired(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrOAuthReauthRequired) {
+		return true
+	}
+	var retrieveErr *oauth2.RetrieveError
+	if errors.As(err, &retrieveErr) {
+		return retrieveErr.ErrorCode == "invalid_grant"
+	}
+	text := err.Error()
+	return strings.Contains(text, `oauth2: "invalid_grant"`) ||
+		(strings.Contains(text, "invalid_grant") && strings.Contains(text, "Token has been expired or revoked"))
 }
 
 func (m *Manager) Start(ctx context.Context) (*Session, error) {
