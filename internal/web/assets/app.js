@@ -6,21 +6,29 @@ const state = {
   draftTimer: null,
   draftPromise: null,
   pendingRequests: 0,
-  unsavedExit: null
+  unsavedExit: null,
+  themeSaving: false
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
+const sidebarWidthStorageKey = "vault-edit-sidebar-width";
 const fontChoices = new Set(["gothic", "mincho"]);
 const defaultFontChoice = "gothic";
+const defaultThemeID = "default";
 const oauthReauthRequiredCode = "oauth_reauth_required";
+const sidebarMinWidth = 240;
+const sidebarMaxRatio = 0.62;
 
 const els = {
   version: document.getElementById("version"),
   status: document.getElementById("status"),
   content: document.getElementById("content"),
   list: document.getElementById("listPane"),
+  shell: document.querySelector(".shell"),
+  sidebarResize: document.getElementById("sidebarResize"),
   settings: document.getElementById("settingsBtn"),
   settingsMenu: document.getElementById("settingsMenu"),
+  theme: document.getElementById("themeBtn"),
   fontButtons: document.querySelectorAll("[data-font-choice]"),
   resetOAuth: document.getElementById("resetOAuthBtn"),
   resetVault: document.getElementById("resetVaultBtn"),
@@ -30,11 +38,35 @@ const els = {
 };
 
 applyFontChoice(loadFontChoice());
+applySidebarWidth(loadSidebarWidth());
+
+mobileQuery.addEventListener("change", () => {
+  applySidebarWidth(loadSidebarWidth());
+});
 
 els.fontButtons.forEach(button => {
   button.addEventListener("click", () => {
     saveFontChoice(button.dataset.fontChoice);
   });
+});
+
+els.sidebarResize.addEventListener("pointerdown", startSidebarResize);
+els.sidebarResize.addEventListener("keydown", event => {
+  if (mobileQuery.matches) return;
+  const current = loadSidebarWidth() || Math.round(els.shell.getBoundingClientRect().width * 0.32);
+  let next = current;
+  if (event.key === "ArrowLeft") next = current - 24;
+  if (event.key === "ArrowRight") next = current + 24;
+  if (event.key === "Home") next = sidebarMinWidth;
+  if (event.key === "End") next = Math.round(els.shell.getBoundingClientRect().width * sidebarMaxRatio);
+  if (next === current) return;
+  event.preventDefault();
+  saveSidebarWidth(next);
+});
+
+els.theme.addEventListener("click", () => {
+  els.settingsMenu.classList.add("hidden");
+  showThemeDialog();
 });
 
 els.settings.addEventListener("click", event => {
@@ -117,6 +149,7 @@ document.addEventListener("visibilitychange", () => {
 async function boot() {
   try {
     state.status = await api("/api/status");
+    applyThemeFromStatus();
     els.version.textContent = state.status.version;
     renderHeaderURL();
     els.settings.classList.toggle("hidden", !state.status.webAuthenticated);
@@ -712,8 +745,11 @@ function handleOAuthReauthRequired(message) {
   flushDraft(true);
   const dialog = document.getElementById("unsavedExitDialog");
   if (dialog) dialog.remove();
+  const themeDialog = document.getElementById("themeDialog");
+  if (themeDialog) themeDialog.remove();
   document.body.classList.remove("modal-open");
   state.unsavedExit = null;
+  state.themeSaving = false;
   state.editor = null;
   state.status = {
     ...(state.status || {}),
@@ -748,6 +784,277 @@ function renderHeaderURL() {
   }
   const safeURL = escapeAttr(lan[0]);
   els.urlLine.innerHTML = `LAN: <a href="${safeURL}">${escapeHTML(lan[0])}</a>`;
+}
+
+function startSidebarResize(event) {
+  if (mobileQuery.matches || event.button !== 0) return;
+  event.preventDefault();
+  els.sidebarResize.setPointerCapture(event.pointerId);
+  document.body.classList.add("resizing-sidebar");
+
+  const onPointerMove = moveEvent => {
+    saveSidebarWidth(sidebarWidthFromPointer(moveEvent));
+  };
+  const stop = () => {
+    els.sidebarResize.removeEventListener("pointermove", onPointerMove);
+    els.sidebarResize.removeEventListener("pointerup", stop);
+    els.sidebarResize.removeEventListener("pointercancel", stop);
+    document.body.classList.remove("resizing-sidebar");
+  };
+
+  els.sidebarResize.addEventListener("pointermove", onPointerMove);
+  els.sidebarResize.addEventListener("pointerup", stop);
+  els.sidebarResize.addEventListener("pointercancel", stop);
+  saveSidebarWidth(sidebarWidthFromPointer(event));
+}
+
+function sidebarWidthFromPointer(event) {
+  const shellLeft = els.shell?.getBoundingClientRect().left || 0;
+  return event.clientX - shellLeft;
+}
+
+function loadSidebarWidth() {
+  try {
+    const saved = Number.parseInt(localStorage.getItem(sidebarWidthStorageKey), 10);
+    return Number.isFinite(saved) ? saved : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveSidebarWidth(width) {
+  const next = clampSidebarWidth(width);
+  try {
+    localStorage.setItem(sidebarWidthStorageKey, String(next));
+  } catch {}
+  applySidebarWidth(next);
+}
+
+function applySidebarWidth(width) {
+  if (!els.shell) return;
+  if (mobileQuery.matches) {
+    els.shell.style.removeProperty("--sidebar-width");
+    return;
+  }
+  const next = clampSidebarWidth(width || 360);
+  els.shell.style.setProperty("--sidebar-width", `${next}px`);
+  if (els.sidebarResize) {
+    els.sidebarResize.setAttribute("aria-valuemin", String(sidebarMinWidth));
+    els.sidebarResize.setAttribute("aria-valuemax", String(clampSidebarWidth(Number.MAX_SAFE_INTEGER)));
+    els.sidebarResize.setAttribute("aria-valuenow", String(next));
+  }
+}
+
+function clampSidebarWidth(width) {
+  const shellWidth = Math.max(0, els.shell?.getBoundingClientRect().width || window.innerWidth || 0);
+  const max = Math.max(sidebarMinWidth, Math.round(shellWidth * sidebarMaxRatio));
+  const min = Math.min(sidebarMinWidth, max);
+  return Math.min(max, Math.max(min, Math.round(Number(width) || 360)));
+}
+
+function themes() {
+  return Array.isArray(state.status?.themes) ? state.status.themes : [];
+}
+
+function activeThemeID() {
+  const ids = new Set(themes().map(theme => theme.id));
+  return ids.has(state.status?.themeId) ? state.status.themeId : defaultThemeID;
+}
+
+function currentTheme() {
+  return themes().find(theme => theme.id === activeThemeID()) || themes()[0] || null;
+}
+
+function applyThemeFromStatus() {
+  applyTheme(currentTheme());
+}
+
+function applyTheme(theme) {
+  if (!theme || !theme.colors) return;
+  const colors = theme.colors;
+  const variables = {
+    bg: colors.bg,
+    panel: colors.panel,
+    "panel-2": colors.panel2,
+    surface: colors.surface,
+    text: colors.text,
+    muted: colors.muted,
+    line: colors.line,
+    accent: colors.accent,
+    "accent-2": colors.accent2,
+    danger: colors.danger
+  };
+  Object.entries(variables).forEach(([name, value]) => {
+    if (value) document.documentElement.style.setProperty(`--${name}`, value);
+  });
+  document.documentElement.style.setProperty("--accent-text", contrastText(colors.accent));
+  document.documentElement.style.setProperty("--accent-soft", rgba(colors.accent, 0.16));
+  document.documentElement.style.setProperty("--active-bg", rgba(colors.accent2, 0.14));
+  document.documentElement.style.setProperty("--progress-track", rgba(colors.accent, 0.14));
+  document.documentElement.style.setProperty("--progress-glow", rgba(colors.accent, 0.72));
+  document.documentElement.style.setProperty("--selection", rgba(colors.accent2, 0.34));
+  document.documentElement.style.setProperty("--placeholder", rgba(colors.text, 0.36));
+  document.documentElement.style.setProperty("--danger-bg", rgba(colors.danger, 0.08));
+  document.documentElement.style.setProperty("--danger-line", rgba(colors.danger, 0.55));
+  document.documentElement.style.setProperty("--danger-item-line", rgba(colors.danger, 0.24));
+  document.documentElement.style.setProperty("--shadow", theme.mode === "light" ? "rgba(0, 0, 0, 0.18)" : "rgba(0, 0, 0, 0.36)");
+  document.documentElement.style.setProperty("--backdrop", theme.mode === "light" ? "rgba(0, 0, 0, 0.24)" : "rgba(0, 0, 0, 0.46)");
+  document.documentElement.style.colorScheme = theme.mode === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme.id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", colors.panel || colors.bg);
+}
+
+function showThemeDialog() {
+  const available = themes();
+  if (!available.length) {
+    setStatus("テーマ一覧を読み込めませんでした");
+    return;
+  }
+  const dialog = ensureThemeDialog();
+  renderThemeChoices(dialog);
+  dialog.classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  dialog.querySelector(".themeoption.active, .themeoption")?.focus();
+}
+
+function ensureThemeDialog() {
+  let dialog = document.getElementById("themeDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "themeDialog";
+  dialog.className = "modal hidden";
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-theme-close></div>
+  <section class="modalpanel themepanel" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
+    <div class="themehead">
+      <h2 id="themeTitle">テーマ選択</h2>
+      <button class="iconbtn" type="button" aria-label="閉じる" title="閉じる" data-theme-close>×</button>
+    </div>
+    <div class="themelist" data-theme-list></div>
+    <div class="modalstatus" data-theme-status></div>
+  </section>`;
+  dialog.addEventListener("click", event => {
+    if (!event.target.closest("[data-theme-close]") || state.themeSaving) return;
+    closeThemeDialog();
+  });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || state.themeSaving) return;
+    event.preventDefault();
+    closeThemeDialog();
+  });
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function renderThemeChoices(dialog) {
+  const activeID = activeThemeID();
+  const list = dialog.querySelector("[data-theme-list]");
+  list.innerHTML = themes().map(theme => {
+    const colors = theme.colors || {};
+    const selected = theme.id === activeID;
+    const sampleStyle = [
+      `--sample-bg: ${escapeAttr(colors.bg || "#000000")}`,
+      `--sample-panel: ${escapeAttr(colors.panel || "#000000")}`,
+      `--sample-text: ${escapeAttr(colors.text || "#ffffff")}`,
+      `--sample-accent: ${escapeAttr(colors.accent || "#ffffff")}`,
+      `--sample-accent-2: ${escapeAttr(colors.accent2 || "#ffffff")}`
+    ].join("; ");
+    return `<button class="themeoption${selected ? " active" : ""}" type="button" data-theme-id="${escapeAttr(theme.id)}" aria-pressed="${selected ? "true" : "false"}">
+      <span class="themesample" style="${sampleStyle}">
+        <span class="samplepanel">
+          <span class="sampleline strong"></span>
+          <span class="sampleline"></span>
+          <span class="sampledots">
+            <span></span><span></span><span></span>
+          </span>
+        </span>
+      </span>
+      <span class="themename">
+        <strong>${escapeHTML(theme.name)}</strong>
+        <span>${theme.mode === "light" ? "Light" : "Dark"}</span>
+      </span>
+      <span class="themecheck" aria-hidden="true">${selected ? "✓" : ""}</span>
+    </button>`;
+  }).join("");
+  list.querySelectorAll("[data-theme-id]").forEach(button => {
+    button.addEventListener("click", () => selectTheme(button.dataset.themeId));
+  });
+  dialog.querySelector("[data-theme-status]").textContent = "";
+}
+
+async function selectTheme(themeID) {
+  if (state.themeSaving) return;
+  const previousID = activeThemeID();
+  const next = themes().find(theme => theme.id === themeID);
+  if (!next || next.id === previousID) return;
+  state.themeSaving = true;
+  state.status.themeId = next.id;
+  applyTheme(next);
+  const dialog = ensureThemeDialog();
+  renderThemeChoices(dialog);
+  setThemeDialogBusy(dialog, true, "保存しています...");
+  let finalMessage = "";
+  try {
+    const result = await api("/api/theme", { method: "POST", body: JSON.stringify({ id: next.id }) });
+    state.status.themeId = result.themeId;
+    if (Array.isArray(result.themes)) state.status.themes = result.themes;
+    applyThemeFromStatus();
+    renderThemeChoices(dialog);
+    finalMessage = `保存しました: ${currentTheme()?.name || result.themeId}`;
+    dialog.querySelector("[data-theme-status]").textContent = finalMessage;
+    setStatus(`テーマを変更しました: ${currentTheme()?.name || result.themeId}`);
+  } catch (err) {
+    state.status.themeId = previousID;
+    applyThemeFromStatus();
+    renderThemeChoices(dialog);
+    finalMessage = err.message;
+    dialog.querySelector("[data-theme-status]").textContent = finalMessage;
+    setStatus(err.message);
+  } finally {
+    state.themeSaving = false;
+    setThemeDialogBusy(dialog, false, finalMessage);
+  }
+}
+
+function setThemeDialogBusy(dialog, busy, message) {
+  dialog.querySelectorAll("button").forEach(button => {
+    button.disabled = busy;
+  });
+  dialog.querySelector("[data-theme-status]").textContent = message;
+}
+
+function closeThemeDialog() {
+  const dialog = document.getElementById("themeDialog");
+  if (!dialog) return;
+  dialog.classList.add("hidden");
+  document.body.classList.remove("modal-open");
+}
+
+function rgba(hex, alpha) {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return `rgba(0, 0, 0, ${alpha})`;
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+}
+
+function contrastText(hex) {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return "#000000";
+  const channel = value => {
+    const next = value / 255;
+    return next <= 0.03928 ? next / 12.92 : ((next + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+  return luminance > 0.55 ? "#000000" : "#ffffff";
+}
+
+function parseHexColor(hex) {
+  const value = String(hex || "").trim().replace(/^#/, "");
+  if (!/^[0-9a-f]{6}$/i.test(value)) return null;
+  return {
+    r: Number.parseInt(value.slice(0, 2), 16),
+    g: Number.parseInt(value.slice(2, 4), 16),
+    b: Number.parseInt(value.slice(4, 6), 16)
+  };
 }
 
 function loadFontChoice() {

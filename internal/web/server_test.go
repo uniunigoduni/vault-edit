@@ -212,6 +212,107 @@ func TestDraftDriveSaveUsesConflictHandling(t *testing.T) {
 	}
 }
 
+func TestStatusReturnsThemeCatalogWithoutLogin(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var response statusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if response.ThemeID != defaultThemeID {
+		t.Fatalf("ThemeID=%q", response.ThemeID)
+	}
+	if len(response.Themes) != 20 {
+		t.Fatalf("theme count=%d", len(response.Themes))
+	}
+}
+
+func TestThemeEndpointSavesServerSetting(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/theme", strings.NewReader(`{"id":"dracula"}`))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("theme save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var saved themeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatalf("decode theme response: %v", err)
+	}
+	if saved.ThemeID != "dracula" || saved.Theme.Name != "Dracula" {
+		t.Fatalf("unexpected saved theme: %#v", saved)
+	}
+	settings, err := app.WebSettings()
+	if err != nil {
+		t.Fatalf("load web settings: %v", err)
+	}
+	if settings.ThemeID != "dracula" {
+		t.Fatalf("server theme setting=%q", settings.ThemeID)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status after theme save=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var status statusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if status.ThemeID != "dracula" {
+		t.Fatalf("status ThemeID=%q", status.ThemeID)
+	}
+	if len(status.Themes) != 20 {
+		t.Fatalf("theme count=%d", len(status.Themes))
+	}
+}
+
+func TestThemeEndpointRejectsUnknownTheme(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/theme", strings.NewReader(`{"id":"missing"}`))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	settings, err := app.WebSettings()
+	if err != nil {
+		t.Fatalf("load web settings: %v", err)
+	}
+	if settings.ThemeID != "" {
+		t.Fatalf("theme should not be saved, got %q", settings.ThemeID)
+	}
+}
+
 func TestSplitResetEndpoints(t *testing.T) {
 	paths := testWebPaths(t, "http://example.test/token")
 	if err := os.WriteFile(paths.TokenFile, []byte(`{"access_token":"x"}`), 0600); err != nil {

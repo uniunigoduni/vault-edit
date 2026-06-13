@@ -102,23 +102,35 @@ type apiServer struct {
 }
 
 type statusResponse struct {
-	Version           string           `json:"version"`
-	WebURL            string           `json:"webUrl"`
-	LANURLs           []string         `json:"lanUrls"`
-	DataDir           string           `json:"dataDir"`
-	OAuthClientFile   string           `json:"oauthClientFile"`
-	WebPasswordFile   string           `json:"webPasswordFile"`
-	WebLoginRequired  bool             `json:"webLoginRequired"`
-	WebAuthenticated  bool             `json:"webAuthenticated"`
-	SetupHTML         string           `json:"setupHtml"`
-	OAuthClientExists bool             `json:"oauthClientExists"`
-	Authenticated     bool             `json:"authenticated"`
-	Vault             config.AppConfig `json:"vault"`
+	Version           string            `json:"version"`
+	WebURL            string            `json:"webUrl"`
+	LANURLs           []string          `json:"lanUrls"`
+	DataDir           string            `json:"dataDir"`
+	OAuthClientFile   string            `json:"oauthClientFile"`
+	WebPasswordFile   string            `json:"webPasswordFile"`
+	WebLoginRequired  bool              `json:"webLoginRequired"`
+	WebAuthenticated  bool              `json:"webAuthenticated"`
+	SetupHTML         string            `json:"setupHtml"`
+	OAuthClientExists bool              `json:"oauthClientExists"`
+	Authenticated     bool              `json:"authenticated"`
+	Vault             config.AppConfig  `json:"vault"`
+	ThemeID           string            `json:"themeId"`
+	Themes            []themeDefinition `json:"themes"`
 }
 
 type selectVaultRequest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type themeRequest struct {
+	ID string `json:"id"`
+}
+
+type themeResponse struct {
+	ThemeID string            `json:"themeId"`
+	Theme   themeDefinition   `json:"theme"`
+	Themes  []themeDefinition `json:"themes"`
 }
 
 type saveRequest struct {
@@ -172,6 +184,7 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/draft", a.requireLogin(a.draft))
 	mux.HandleFunc("/api/draft/save", a.requireLogin(a.draftSave))
 	mux.HandleFunc("/api/folder", a.requireLogin(a.folder))
+	mux.HandleFunc("/api/theme", a.requireLogin(a.theme))
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
 	mux.HandleFunc("/api/reset/oauth", a.requireLogin(a.resetOAuth))
 	mux.HandleFunc("/api/reset/vault", a.requireLogin(a.resetVault))
@@ -180,6 +193,11 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w)
+		return
+	}
+	themeID, err := a.themeID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	webAuthenticated := a.isAuthenticated(r)
@@ -191,6 +209,8 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 			WebPasswordFile:  a.app.Paths.WebPasswordFile,
 			WebLoginRequired: true,
 			WebAuthenticated: false,
+			ThemeID:          themeID,
+			Themes:           allThemes(),
 		})
 		return
 	}
@@ -212,6 +232,8 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		OAuthClientExists: a.app.Auth.OAuthClientExists(),
 		Authenticated:     a.app.Auth.TokenExists(),
 		Vault:             cfg,
+		ThemeID:           themeID,
+		Themes:            allThemes(),
 	})
 }
 
@@ -586,6 +608,38 @@ func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, result)
 }
 
+func (a *apiServer) theme(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req themeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	theme, ok := findTheme(strings.TrimSpace(req.ID))
+	if !ok {
+		writeError(w, http.StatusBadRequest, errors.New("不明なテーマです"))
+		return
+	}
+	settings, err := a.app.WebSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings.ThemeID = theme.ID
+	if err := a.app.SaveWebSettings(settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, themeResponse{
+		ThemeID: theme.ID,
+		Theme:   theme,
+		Themes:  allThemes(),
+	})
+}
+
 func (a *apiServer) reset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
@@ -653,6 +707,14 @@ func (a *apiServer) writeAppError(w http.ResponseWriter, status int, err error) 
 
 func methodNotAllowed(w http.ResponseWriter) {
 	writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("method not allowed"))
+}
+
+func (a *apiServer) themeID() (string, error) {
+	settings, err := a.app.WebSettings()
+	if err != nil {
+		return "", err
+	}
+	return validThemeID(settings.ThemeID), nil
 }
 
 func (a *apiServer) requireLogin(next http.HandlerFunc) http.HandlerFunc {

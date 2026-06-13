@@ -40,6 +40,7 @@ That folder contains files such as:
 - `oauth_client.json`: the OAuth client JSON downloaded from Google Cloud
 - `token.json`: the OAuth refresh token
 - `config.json`: the selected vault root
+- `web_settings.json`: Web UI settings such as the selected theme
 - `web_password.txt`: the Web UI login password
 - `web_port.json`: the current Web UI URL information
 - `auth_url.txt`: the OAuth authorization URL
@@ -174,6 +175,8 @@ The Web UI supports:
 - Markdown editing
 - Save
 - Discard
+- Server-saved theme selection from 20 built-in themes
+- Resizable left Explorer column on desktop-sized screens
 - OAuth and vault setting reset
 - Logout
 
