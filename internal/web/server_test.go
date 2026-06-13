@@ -231,7 +231,7 @@ func TestStatusReturnsThemeCatalogWithoutLogin(t *testing.T) {
 	if response.ThemeID != defaultThemeID {
 		t.Fatalf("ThemeID=%q", response.ThemeID)
 	}
-	if len(response.Themes) != 20 {
+	if len(response.Themes) != len(themeCatalog) {
 		t.Fatalf("theme count=%d", len(response.Themes))
 	}
 }
@@ -282,7 +282,7 @@ func TestThemeEndpointSavesServerSetting(t *testing.T) {
 	if status.ThemeID != "dracula" {
 		t.Fatalf("status ThemeID=%q", status.ThemeID)
 	}
-	if len(status.Themes) != 20 {
+	if len(status.Themes) != len(themeCatalog) {
 		t.Fatalf("theme count=%d", len(status.Themes))
 	}
 }

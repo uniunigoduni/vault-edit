@@ -8,6 +8,14 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.3.0",
+		Date:    "2026-06-13",
+		Changes: []string{
+			"Web UI の内蔵テーマを35種類に増やしました。",
+			"ターミナル風、こなれた白黒、和色、紙・陶器・植物・夜色系など、既存テーマと違う質感のテーマを追加しました。",
+		},
+	},
+	{
 		Version: "0.2.1",
 		Date:    "2026-06-13",
 		Changes: []string{
