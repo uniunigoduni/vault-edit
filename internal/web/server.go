@@ -102,20 +102,21 @@ type apiServer struct {
 }
 
 type statusResponse struct {
-	Version           string            `json:"version"`
-	WebURL            string            `json:"webUrl"`
-	LANURLs           []string          `json:"lanUrls"`
-	DataDir           string            `json:"dataDir"`
-	OAuthClientFile   string            `json:"oauthClientFile"`
-	WebPasswordFile   string            `json:"webPasswordFile"`
-	WebLoginRequired  bool              `json:"webLoginRequired"`
-	WebAuthenticated  bool              `json:"webAuthenticated"`
-	SetupHTML         string            `json:"setupHtml"`
-	OAuthClientExists bool              `json:"oauthClientExists"`
-	Authenticated     bool              `json:"authenticated"`
-	Vault             config.AppConfig  `json:"vault"`
-	ThemeID           string            `json:"themeId"`
-	Themes            []themeDefinition `json:"themes"`
+	Version           string                `json:"version"`
+	WebURL            string                `json:"webUrl"`
+	LANURLs           []string              `json:"lanUrls"`
+	DataDir           string                `json:"dataDir"`
+	OAuthClientFile   string                `json:"oauthClientFile"`
+	WebPasswordFile   string                `json:"webPasswordFile"`
+	WebLoginRequired  bool                  `json:"webLoginRequired"`
+	WebAuthenticated  bool                  `json:"webAuthenticated"`
+	SetupHTML         string                `json:"setupHtml"`
+	OAuthClientExists bool                  `json:"oauthClientExists"`
+	Authenticated     bool                  `json:"authenticated"`
+	Vault             config.AppConfig      `json:"vault"`
+	ThemeID           string                `json:"themeId"`
+	Themes            []themeDefinition     `json:"themes"`
+	Changelog         []runtime.ReleaseNote `json:"changelog"`
 }
 
 type selectVaultRequest struct {
@@ -211,6 +212,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 			WebAuthenticated: false,
 			ThemeID:          themeID,
 			Themes:           allThemes(),
+			Changelog:        runtime.Changelog,
 		})
 		return
 	}
@@ -234,6 +236,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		Vault:             cfg,
 		ThemeID:           themeID,
 		Themes:            allThemes(),
+		Changelog:         runtime.Changelog,
 	})
 }
 

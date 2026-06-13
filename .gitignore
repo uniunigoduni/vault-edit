@@ -16,6 +16,7 @@ vaultedit_data/
 *.out
 coverage.out
 coverage/
+node_modules/
 
 # Root-level binaries from quick local builds
 /vault-edit
@@ -26,13 +27,6 @@ coverage/
 # Keep prebuilt release binaries, but ignore other dist output.
 /dist/*
 !/dist/
-!/dist/vault-edit.exe
-!/dist/vault-edit-windows-amd64.exe
-!/dist/vault-edit-windows-arm64.exe
-!/dist/vault-edit-linux-amd64
-!/dist/vault-edit-linux-arm64
-!/dist/vault-edit-darwin-amd64
-!/dist/vault-edit-darwin-arm64
 
 # Editor/OS noise
 .DS_Store
