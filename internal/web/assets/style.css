@@ -148,25 +148,11 @@ button:disabled {
 .sidebarresize {
   position: relative;
   min-width: 8px;
-  background: var(--bg);
+  margin-left: -4px;
+  margin-right: -4px;
+  background: transparent;
   cursor: col-resize;
   touch-action: none;
-}
-
-.sidebarresize::before {
-  content: "";
-  position: absolute;
-  inset: 0 3px;
-  background: var(--line);
-  opacity: 0.72;
-  transition: background 120ms ease, opacity 120ms ease;
-}
-
-.sidebarresize:hover::before,
-.sidebarresize:focus-visible::before,
-body.resizing-sidebar .sidebarresize::before {
-  background: var(--accent);
-  opacity: 1;
 }
 
 .sidebarresize:focus-visible {
