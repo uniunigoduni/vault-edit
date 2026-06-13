@@ -11,7 +11,7 @@ import (
 	"vaultedit/internal/drive"
 )
 
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 type App struct {
 	Paths  config.Paths
