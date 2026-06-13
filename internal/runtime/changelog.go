@@ -8,6 +8,13 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.2.1",
+		Date:    "2026-06-13",
+		Changes: []string{
+			"Web UI エディタの末尾にスクロール余白を追加し、長い文章の下端を画面中央付近で編集できるようにしました。",
+		},
+	},
+	{
 		Version: "0.2.0",
 		Date:    "2026-06-13",
 		Changes: []string{

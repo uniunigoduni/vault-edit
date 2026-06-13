@@ -23,7 +23,7 @@ const editorTheme = EditorView.theme({
   },
   ".cm-content": {
     minHeight: "100%",
-    padding: "16px",
+    padding: "16px 16px max(16px, 50%)",
     caretColor: "var(--text)"
   },
   ".cm-line": {
