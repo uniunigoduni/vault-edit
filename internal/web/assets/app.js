@@ -5,7 +5,8 @@ const state = {
   drafts: [],
   draftTimer: null,
   draftPromise: null,
-  pendingRequests: 0
+  pendingRequests: 0,
+  unsavedExit: null
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
@@ -45,33 +46,51 @@ document.addEventListener("click", event => {
   els.settingsMenu.classList.add("hidden");
 });
 
+document.addEventListener("click", event => {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest("a[href]");
+  if (!link || event.defaultPrevented || link.target === "_blank") return;
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (!state.editor) return;
+  event.preventDefault();
+  confirmUnsavedExit(async () => {
+    window.location.href = link.href;
+  });
+});
+
 els.resetOAuth.addEventListener("click", async () => {
   if (!confirm("OAuth認証をリセットしますか？")) return;
-  flushDraft(true);
-  await api("/api/reset/oauth", { method: "POST" });
-  state.path = [];
-  state.editor = null;
-  els.settingsMenu.classList.add("hidden");
-  await boot();
+  await confirmUnsavedExit(async () => {
+    flushDraft(true);
+    await api("/api/reset/oauth", { method: "POST" });
+    state.path = [];
+    state.editor = null;
+    els.settingsMenu.classList.add("hidden");
+    await boot();
+  });
 });
 
 els.resetVault.addEventListener("click", async () => {
   if (!confirm("ルートフォルダをリセットしますか？")) return;
-  flushDraft(true);
-  await api("/api/reset/vault", { method: "POST" });
-  state.path = [];
-  state.editor = null;
-  els.settingsMenu.classList.add("hidden");
-  await boot();
+  await confirmUnsavedExit(async () => {
+    flushDraft(true);
+    await api("/api/reset/vault", { method: "POST" });
+    state.path = [];
+    state.editor = null;
+    els.settingsMenu.classList.add("hidden");
+    await boot();
+  });
 });
 
 els.logout.addEventListener("click", async () => {
-  flushDraft(true);
-  await api("/api/logout", { method: "POST" });
-  state.path = [];
-  state.editor = null;
-  els.settingsMenu.classList.add("hidden");
-  await boot();
+  await confirmUnsavedExit(async () => {
+    flushDraft(true);
+    await api("/api/logout", { method: "POST" });
+    state.path = [];
+    state.editor = null;
+    els.settingsMenu.classList.add("hidden");
+    await boot();
+  });
 });
 
 if ("serviceWorker" in navigator) {
@@ -83,7 +102,13 @@ if ("serviceWorker" in navigator) {
 }
 
 window.addEventListener("pagehide", () => flushDraft(true));
-window.addEventListener("beforeunload", () => flushDraft(true));
+window.addEventListener("beforeunload", event => {
+  flushDraft(true);
+  if (!hasUnsavedEditorChanges()) return;
+  event.preventDefault();
+  event.returnValue = "";
+  return "";
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushDraft(true);
 });
@@ -223,54 +248,58 @@ async function renderExplorer(message = "") {
   renderEmptyEditorPane();
   els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
-      const entry = entries[Number(row.dataset.index)];
-      if (entry.kind === "parent") {
-        state.path.pop();
-        await renderExplorer();
-      } else if (entry.kind === "folder") {
-        state.path.push({ id: entry.file.id, name: entry.file.name });
-        await renderExplorer();
-      } else if (entry.kind === "new-folder") {
-        const name = prompt("フォルダ名を入力してください");
-        if (!name) return;
-        const result = await api("/api/folder", {
-          method: "POST",
-          body: JSON.stringify({ parentId: current.id, name })
-        });
-        await renderExplorer(`フォルダを作成しました: ${result.name}`);
-      } else if (entry.kind === "new-md") {
-        renderEditor({ name: "untitled.md", content: "", snapshot: null, parentId: current.id, isNew: true });
-      } else if (entry.kind === "md") {
-        setStatus(`${entry.file.name}を読み込んでいます`);
-        const file = await api(`/api/file?id=${encodeURIComponent(entry.file.id)}&parent=${encodeURIComponent(current.id)}`);
-        renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId: current.id, isNew: false });
-      }
+      await confirmUnsavedExit(async () => {
+        const entry = entries[Number(row.dataset.index)];
+        if (entry.kind === "parent") {
+          state.path.pop();
+          await renderExplorer();
+        } else if (entry.kind === "folder") {
+          state.path.push({ id: entry.file.id, name: entry.file.name });
+          await renderExplorer();
+        } else if (entry.kind === "new-folder") {
+          const name = prompt("フォルダ名を入力してください");
+          if (!name) return;
+          const result = await api("/api/folder", {
+            method: "POST",
+            body: JSON.stringify({ parentId: current.id, name })
+          });
+          await renderExplorer(`フォルダを作成しました: ${result.name}`);
+        } else if (entry.kind === "new-md") {
+          renderEditor({ name: "untitled.md", content: "", snapshot: null, parentId: current.id, isNew: true });
+        } else if (entry.kind === "md") {
+          setStatus(`${entry.file.name}を読み込んでいます`);
+          const file = await api(`/api/file?id=${encodeURIComponent(entry.file.id)}&parent=${encodeURIComponent(current.id)}`);
+          renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId: current.id, isNew: false });
+        }
+      });
     });
   });
   els.list.querySelectorAll("[data-draft-action]").forEach(button => {
     button.addEventListener("click", async () => {
-      const draft = state.drafts.find(item => item.id === button.dataset.id);
-      if (!draft) return;
-      const action = button.dataset.draftAction;
-      if (action === "open") {
-        renderEditor({
-          name: draft.name,
-          content: draft.content,
-          snapshot: draft.snapshot,
-          parentId: draft.parentId,
-          draftId: draft.id,
-          originalName: draft.originalName,
-          originalContent: draft.originalContent,
-          isNew: !draft.snapshot
-        });
-      } else if (action === "save") {
-        const result = await api("/api/draft/save", { method: "POST", body: JSON.stringify({ id: draft.id }) });
-        await renderExplorer(saveStatus(result, !draft.snapshot));
-      } else if (action === "discard") {
-        if (!confirm("変更を破棄しますか？")) return;
-        await api(`/api/draft?id=${encodeURIComponent(draft.id)}`, { method: "DELETE" });
-        await renderExplorer(`${displayMarkdownName(draft.name)}の変更を破棄しました`);
-      }
+      await confirmUnsavedExit(async () => {
+        const draft = state.drafts.find(item => item.id === button.dataset.id);
+        if (!draft) return;
+        const action = button.dataset.draftAction;
+        if (action === "open") {
+          renderEditor({
+            name: draft.name,
+            content: draft.content,
+            snapshot: draft.snapshot,
+            parentId: draft.parentId,
+            draftId: draft.id,
+            originalName: draft.originalName,
+            originalContent: draft.originalContent,
+            isNew: !draft.snapshot
+          });
+        } else if (action === "save") {
+          const result = await api("/api/draft/save", { method: "POST", body: JSON.stringify({ id: draft.id }) });
+          await renderExplorer(saveStatus(result, !draft.snapshot));
+        } else if (action === "discard") {
+          if (!confirm("変更を破棄しますか？")) return;
+          await api(`/api/draft?id=${encodeURIComponent(draft.id)}`, { method: "DELETE" });
+          await renderExplorer(`${displayMarkdownName(draft.name)}の変更を破棄しました`);
+        }
+      });
     });
   });
 }
@@ -288,11 +317,6 @@ function renderEditor(doc) {
     <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
     <button class="primary" id="saveBtn" type="button">保存</button>
     <button id="discardBtn" type="button">戻る</button>
-    <span id="discardConfirm" class="confirm hidden">
-      変更を破棄しますか？
-      <button id="discardYesBtn" type="button">はい</button>
-      <button id="discardNoBtn" type="button">いいえ</button>
-    </span>
   </div>
   <div class="editorbody">
     <pre id="highlight" class="markdown-highlight" aria-hidden="true"></pre>
@@ -312,19 +336,8 @@ function renderEditor(doc) {
   updateEditorStatus();
   updateMarkdownHighlight();
   document.getElementById("saveBtn").addEventListener("click", saveEditor);
-  document.getElementById("discardBtn").addEventListener("click", () => {
-    document.getElementById("discardConfirm").classList.remove("hidden");
-  });
-  document.getElementById("discardYesBtn").addEventListener("click", async () => {
-    const message = discardStatus();
-    clearTimeout(state.draftTimer);
-    if (state.draftPromise) await state.draftPromise;
-    await api(`/api/draft?id=${encodeURIComponent(state.editor.draftId)}`, { method: "DELETE" });
-    state.editor = null;
-    await renderExplorer(message);
-  });
-  document.getElementById("discardNoBtn").addEventListener("click", () => {
-    document.getElementById("discardConfirm").classList.add("hidden");
+  document.getElementById("discardBtn").addEventListener("click", async () => {
+    await confirmUnsavedExit(renderExplorer);
   });
 }
 
@@ -342,26 +355,175 @@ function renderEmptyEditorPane() {
   els.content.innerHTML = `<section id="editorPane" class="empty"></section>`;
 }
 
-async function saveEditor() {
+async function confirmUnsavedExit(action) {
+  if (!state.editor) {
+    await action();
+    return true;
+  }
+  if (!hasUnsavedEditorChanges()) {
+    await discardCurrentEditor();
+    await action();
+    return true;
+  }
+  if (state.unsavedExit) return false;
+  return showUnsavedExitDialog(action);
+}
+
+function showUnsavedExitDialog(action) {
+  const dialog = ensureUnsavedExitDialog();
+  const previousFocus = document.activeElement;
+  const saveButton = dialog.querySelector('[data-unsaved-action="save"]');
+  const discardButton = dialog.querySelector('[data-unsaved-action="discard"]');
+  const cancelButton = dialog.querySelector('[data-unsaved-action="cancel"]');
+  const status = dialog.querySelector("[data-unsaved-status]");
+
+  return new Promise(resolve => {
+    const close = () => {
+      saveButton.removeEventListener("click", onSave);
+      discardButton.removeEventListener("click", onDiscard);
+      cancelButton.removeEventListener("click", onCancel);
+      document.removeEventListener("keydown", onKeyDown);
+      dialog.classList.add("hidden");
+      document.body.classList.remove("modal-open");
+      state.unsavedExit = null;
+    };
+
+    const restoreFocus = () => {
+      if (previousFocus && typeof previousFocus.focus === "function") {
+        try {
+          previousFocus.focus();
+        } catch {}
+      }
+    };
+
+    const cancel = () => {
+      close();
+      restoreFocus();
+      resolve(false);
+    };
+
+    const proceed = async mode => {
+      setUnsavedExitBusy(dialog, true, mode === "save" ? "保存しています..." : "終了しています...");
+      try {
+        if (mode === "save") {
+          await saveEditor({ refresh: false });
+        } else {
+          await discardCurrentEditor();
+        }
+        close();
+        try {
+          await action();
+          resolve(true);
+        } catch (err) {
+          setStatus(err.message);
+          resolve(false);
+        }
+      } catch (err) {
+        status.textContent = err.message;
+        setStatus(err.message);
+        setUnsavedExitBusy(dialog, false, err.message);
+      }
+    };
+
+    function onSave() {
+      proceed("save");
+    }
+
+    function onDiscard() {
+      proceed("discard");
+    }
+
+    function onCancel() {
+      cancel();
+    }
+
+    function onKeyDown(event) {
+      if (event.key !== "Escape" || state.unsavedExit?.busy) return;
+      event.preventDefault();
+      cancel();
+    }
+
+    state.unsavedExit = { busy: false };
+    status.textContent = "";
+    setUnsavedExitBusy(dialog, false, "");
+    dialog.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    saveButton.addEventListener("click", onSave);
+    discardButton.addEventListener("click", onDiscard);
+    cancelButton.addEventListener("click", onCancel);
+    document.addEventListener("keydown", onKeyDown);
+    saveButton.focus();
+  });
+}
+
+function ensureUnsavedExitDialog() {
+  let dialog = document.getElementById("unsavedExitDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "unsavedExitDialog";
+  dialog.className = "modal hidden";
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true"></div>
+  <section class="modalpanel" role="dialog" aria-modal="true" aria-labelledby="unsavedExitTitle">
+    <h2 id="unsavedExitTitle">未保存の変更があります</h2>
+    <div class="modalstatus" data-unsaved-status></div>
+    <div class="modalactions">
+      <button class="primary" type="button" data-unsaved-action="save">保存して終了</button>
+      <button class="danger" type="button" data-unsaved-action="discard">保存せず終了</button>
+      <button type="button" data-unsaved-action="cancel">キャンセル</button>
+    </div>
+  </section>`;
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function setUnsavedExitBusy(dialog, busy, message) {
+  state.unsavedExit = { ...(state.unsavedExit || {}), busy };
+  dialog.querySelectorAll("button").forEach(button => {
+    button.disabled = busy;
+  });
+  dialog.querySelector("[data-unsaved-status]").textContent = message;
+}
+
+async function discardCurrentEditor() {
+  const editor = state.editor;
+  if (!editor) return;
   clearTimeout(state.draftTimer);
+  state.draftTimer = null;
   if (state.draftPromise) await state.draftPromise;
+  await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
+  state.editor = null;
+}
+
+function hasUnsavedEditorChanges() {
+  const payload = currentDraftPayload();
+  if (!payload) return false;
+  return payload.name !== payload.originalName || payload.content !== payload.originalContent;
+}
+
+async function saveEditor(options = {}) {
+  clearTimeout(state.draftTimer);
+  state.draftTimer = null;
+  if (state.draftPromise) await state.draftPromise;
+  const editor = state.editor;
+  if (!editor) return null;
   const name = document.getElementById("fileName").value;
   const content = document.getElementById("text").value;
-  const wasNew = !state.editor.snapshot;
+  const wasNew = !editor.snapshot;
   setStatus(`${displayMarkdownName(name)}を保存しています`);
   const result = await api("/api/save", {
     method: "POST",
     body: JSON.stringify({
-      parentId: state.editor.parentId,
+      parentId: editor.parentId,
       name,
       content,
-      snapshot: state.editor.snapshot
+      snapshot: editor.snapshot
     })
   });
   const message = saveStatus(result, wasNew);
-  await api(`/api/draft?id=${encodeURIComponent(state.editor.draftId)}`, { method: "DELETE" });
+  await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
   state.editor = null;
-  await renderExplorer(message);
+  if (options.refresh !== false) await renderExplorer(message);
+  return { result, message, wasNew };
 }
 
 function updateEditorStatus() {
