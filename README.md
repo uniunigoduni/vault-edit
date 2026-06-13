@@ -177,6 +177,8 @@ The Web UI supports:
 - OAuth and vault setting reset
 - Logout
 
+When the editor has unsaved changes, opening another file, navigating folders, going back, logging out, or resetting settings opens a Web UI confirmation dialog. The dialog lets you choose `Save and exit`, `Exit without saving`, or `Cancel`. Closing the tab, reloading, or leaving the page through browser navigation uses the browser's built-in unsaved-change confirmation.
+
 On mobile-sized screens, Explorer and Editor are separate views. On wider screens, they are shown together.
 
 ## PWA
