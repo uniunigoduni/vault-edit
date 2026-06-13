@@ -1,9 +1,9 @@
-const CACHE_NAME = "vault-edit-pwa-v14";
+const CACHE_NAME = "vault-edit-pwa-v15";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
-  "/style.css?v=resizable-sidebar",
-  "/app.js?v=resizable-sidebar",
+  "/style.css?v=invisible-sidebar-resize",
+  "/app.js?v=invisible-sidebar-resize",
   "/manifest.json",
   "/icon.svg"
 ];
