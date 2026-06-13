@@ -49,15 +49,19 @@ Explorer でフォルダを開くたびに、そのフォルダの内容を Goog
 
 ## ビルド
 
-Go 1.23 以降が必要です。
+Go 1.23 以降が必要です。Web UI エディタの bundle を作り直す場合は Node.js と npm も必要です。
 
 ```powershell
+npm install
+npm run build:web
 go build -o dist\vault-edit.exe .\cmd\vaultedit
 ```
 
 Linux/macOS では次のようにビルドできます。
 
 ```sh
+npm install
+npm run build:web
 go build -o dist/vault-edit ./cmd/vaultedit
 ```
 
@@ -155,7 +159,7 @@ Explorer では、上から順に次の項目が表示されます。
 
 ## エディタ
 
-CLI と Web UI のエディタでは、Markdown の見出し行だけを緑で表示します。CLI では長い行を画面幅に合わせて折り返して表示します。
+CLI のエディタでは、Markdown の見出し行だけを緑で表示します。CLI では長い行を画面幅に合わせて折り返して表示します。Web UI のエディタはローカル同梱の CodeMirror 6 を使い、別枠のプレビューなしで Markdown の色分け、カーソル位置、選択範囲、折り返しを同じ編集面で扱います。
 
 1 行目より上へ移動すると、`保存` / `戻る` を選択できます。`戻る` を選ぶと `変更を破棄しますか？` という確認が出ます。
 
@@ -177,6 +181,7 @@ Web UI では次の操作ができます。
 - 破棄
 - 20種類の内蔵テーマから選ぶテーマ変更（サーバー保存）
 - デスクトップ幅での左 Explorer カラム幅調整
+- アプリタイトル横のバージョン表示から開く変更履歴
 - OAuth 認証と vault 設定のリセット
 - ログアウト
 

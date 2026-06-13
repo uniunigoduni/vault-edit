@@ -26,6 +26,10 @@
   --font-mincho: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
   --editor-font-gothic: ui-monospace, "SFMono-Regular", Consolas, "Noto Sans Mono CJK JP", "Yu Gothic", "Meiryo", monospace;
   --editor-font-mincho: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
+  --editor-font-size: 16px;
+  --editor-line-height: 24px;
+  --editor-scrollbar-width: 0px;
+  --editor-scrollbar-height: 0px;
   --app-font: var(--font-gothic);
   --editor-font: var(--editor-font-gothic);
 }
@@ -134,7 +138,7 @@ button:disabled {
   height: 100vh;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(240px, var(--sidebar-width, 360px)) 8px minmax(0, 1fr);
+  grid-template-columns: minmax(240px, var(--sidebar-width, 360px)) 0 minmax(0, 1fr);
 }
 
 .explorercol {
@@ -147,9 +151,11 @@ button:disabled {
 
 .sidebarresize {
   position: relative;
-  min-width: 8px;
-  margin-left: -4px;
-  margin-right: -4px;
+  z-index: 2;
+  width: 10px;
+  min-width: 10px;
+  margin-left: -5px;
+  margin-right: -5px;
   background: transparent;
   cursor: col-resize;
   touch-action: none;
@@ -259,6 +265,16 @@ body.resizing-sidebar {
 .brand span,
 .status {
   color: var(--muted);
+}
+
+.brand span {
+  cursor: pointer;
+}
+
+.brand span:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 .urlline {
@@ -390,55 +406,26 @@ body.resizing-sidebar {
   overflow: hidden;
 }
 
-.markdown-highlight,
-textarea {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  resize: none;
-  border: 0;
-  outline: 0;
-  padding: 16px;
-  line-height: 1.5;
-  font-family: var(--editor-font);
-  font-size: inherit;
-  tab-size: 2;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.markdown-highlight {
+.code-editor {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  overflow: auto;
+  min-height: 0;
+}
+
+.code-editor .cm-editor {
+  height: 100%;
+  background: var(--surface);
   color: var(--text);
 }
 
-.markdown-highlight::-webkit-scrollbar {
-  display: none;
+.code-editor .cm-content {
+  tab-size: 2;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
-.markdown-heading {
-  color: var(--accent);
-}
-
-textarea {
-  position: absolute;
-  inset: 0;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--text);
-}
-
-textarea::selection {
-  background: var(--selection);
-  color: transparent;
-}
-
-textarea::placeholder {
-  color: var(--placeholder);
-  font-style: italic;
+.code-editor .cm-scroller {
+  scrollbar-color: var(--line) var(--surface);
 }
 
 .setup {
@@ -560,6 +547,66 @@ body.setup-mode .contentpane {
 
 .modalactions button {
   width: 100%;
+}
+
+.versionpanel {
+  width: min(560px, 100%);
+  max-height: min(680px, calc(100vh - 32px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+}
+
+.versionhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.versionhead h2 {
+  flex: 1;
+}
+
+.changeloglist {
+  min-height: 0;
+  overflow: auto;
+}
+
+.releaseitem {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.releaseitem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.releaseitem h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.releaseitem h3 span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.releaseitem ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.releaseitem li + li {
+  margin-top: 6px;
 }
 
 .themepanel {
@@ -827,7 +874,7 @@ body.setup-mode .contentpane {
     grid-template-columns: 1fr;
   }
 
-  textarea {
+  .code-editor {
     min-height: 0;
   }
 }

@@ -2,6 +2,7 @@ const state = {
   status: null,
   path: [],
   editor: null,
+  codeEditor: null,
   drafts: [],
   draftTimer: null,
   draftPromise: null,
@@ -42,12 +43,22 @@ applySidebarWidth(loadSidebarWidth());
 
 mobileQuery.addEventListener("change", () => {
   applySidebarWidth(loadSidebarWidth());
+  updateEditorMetrics();
 });
+
+window.addEventListener("resize", updateEditorMetrics);
 
 els.fontButtons.forEach(button => {
   button.addEventListener("click", () => {
     saveFontChoice(button.dataset.fontChoice);
   });
+});
+
+els.version.addEventListener("click", showVersionDialog);
+els.version.addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  showVersionDialog();
 });
 
 els.sidebarResize.addEventListener("pointerdown", startSidebarResize);
@@ -97,7 +108,7 @@ els.resetOAuth.addEventListener("click", async () => {
     flushDraft(true);
     await api("/api/reset/oauth", { method: "POST" });
     state.path = [];
-    state.editor = null;
+    clearEditorState();
     els.settingsMenu.classList.add("hidden");
     await boot();
   });
@@ -109,7 +120,7 @@ els.resetVault.addEventListener("click", async () => {
     flushDraft(true);
     await api("/api/reset/vault", { method: "POST" });
     state.path = [];
-    state.editor = null;
+    clearEditorState();
     els.settingsMenu.classList.add("hidden");
     await boot();
   });
@@ -120,7 +131,7 @@ els.logout.addEventListener("click", async () => {
     flushDraft(true);
     await api("/api/logout", { method: "POST" });
     state.path = [];
-    state.editor = null;
+    clearEditorState();
     els.settingsMenu.classList.add("hidden");
     await boot();
   });
@@ -151,6 +162,7 @@ async function boot() {
     state.status = await api("/api/status");
     applyThemeFromStatus();
     els.version.textContent = state.status.version;
+    els.version.setAttribute("aria-label", `変更履歴 ${state.status.version}`);
     renderHeaderURL();
     els.settings.classList.toggle("hidden", !state.status.webAuthenticated);
     els.settingsMenu.classList.add("hidden");
@@ -341,6 +353,7 @@ async function renderExplorer(message = "") {
 }
 
 function renderEditor(doc) {
+  destroyCodeEditor();
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
   let pane = document.getElementById("editorPane");
@@ -355,22 +368,16 @@ function renderEditor(doc) {
     <button id="discardBtn" type="button">戻る</button>
   </div>
   <div class="editorbody">
-    <pre id="highlight" class="markdown-highlight" aria-hidden="true"></pre>
-    <textarea id="text" class="editor-text" spellcheck="false" placeholder="ここに内容を入力">${escapeHTML(state.editor.content)}</textarea>
+    <div id="text" class="code-editor"></div>
   </div>`;
-  const text = document.getElementById("text");
   const fileName = document.getElementById("fileName");
   fileName.addEventListener("input", () => {
     updateEditorStatus();
     scheduleDraftSave();
   });
-  text.addEventListener("input", () => {
-    updateMarkdownHighlight();
-    scheduleDraftSave();
-  });
-  text.addEventListener("scroll", syncMarkdownHighlightScroll);
+  mountCodeEditor(state.editor.content);
   updateEditorStatus();
-  updateMarkdownHighlight();
+  updateEditorMetrics();
   document.getElementById("saveBtn").addEventListener("click", saveEditor);
   document.getElementById("discardBtn").addEventListener("click", async () => {
     await confirmUnsavedExit(renderExplorer);
@@ -388,7 +395,38 @@ function showSetupMode() {
 }
 
 function renderEmptyEditorPane() {
+  destroyCodeEditor();
   els.content.innerHTML = `<section id="editorPane" class="empty"></section>`;
+}
+
+function mountCodeEditor(content) {
+  const host = document.getElementById("text");
+  if (!host) return;
+  if (!globalThis.VaultEditEditor || typeof globalThis.VaultEditEditor.createEditor !== "function") {
+    host.textContent = "エディタを読み込めませんでした。ページを再読み込みしてください。";
+    return;
+  }
+  state.codeEditor = globalThis.VaultEditEditor.createEditor({
+    parent: host,
+    doc: content,
+    placeholderText: "ここに内容を入力",
+    onChange: scheduleDraftSave
+  });
+}
+
+function destroyCodeEditor() {
+  if (!state.codeEditor) return;
+  state.codeEditor.destroy();
+  state.codeEditor = null;
+}
+
+function clearEditorState() {
+  destroyCodeEditor();
+  state.editor = null;
+}
+
+function getEditorContent() {
+  return state.codeEditor ? state.codeEditor.getValue() : state.editor?.content || "";
 }
 
 async function confirmUnsavedExit(action) {
@@ -532,7 +570,7 @@ async function discardCurrentEditor() {
   state.draftTimer = null;
   if (state.draftPromise) await state.draftPromise;
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
-  state.editor = null;
+  clearEditorState();
 }
 
 function hasUnsavedEditorChanges() {
@@ -548,7 +586,7 @@ async function saveEditor(options = {}) {
   const editor = state.editor;
   if (!editor) return null;
   const name = document.getElementById("fileName").value;
-  const content = document.getElementById("text").value;
+  const content = getEditorContent();
   const wasNew = !editor.snapshot;
   setStatus(`${displayMarkdownName(name)}を保存しています`);
   const result = await api("/api/save", {
@@ -562,7 +600,7 @@ async function saveEditor(options = {}) {
   });
   const message = saveStatus(result, wasNew);
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
-  state.editor = null;
+  clearEditorState();
   if (options.refresh !== false) await renderExplorer(message);
   return { result, message, wasNew };
 }
@@ -594,31 +632,13 @@ function saveStatus(result, wasNew) {
   return wasNew || result.created ? `${result.name}を新規作成しました` : `${result.name}を保存しました`;
 }
 
-function updateMarkdownHighlight() {
-  const text = document.getElementById("text");
-  const highlight = document.getElementById("highlight");
-  if (!text || !highlight) return;
-  highlight.innerHTML = renderMarkdownHighlight(text.value);
-  syncMarkdownHighlightScroll();
-}
-
-function syncMarkdownHighlightScroll() {
-  const text = document.getElementById("text");
-  const highlight = document.getElementById("highlight");
-  if (!text || !highlight) return;
-  highlight.scrollTop = text.scrollTop;
-  highlight.scrollLeft = text.scrollLeft;
-}
-
-function renderMarkdownHighlight(value) {
-  if (!value) return "";
-  return value.split("\n").map(line => {
-    const escaped = escapeHTML(line);
-    if (/^ {0,3}#{1,6}(\s|$)/.test(line)) {
-      return `<span class="markdown-heading">${escaped}</span>`;
-    }
-    return escaped;
-  }).join("\n");
+function updateEditorMetrics() {
+  const scroller = document.querySelector("#text .cm-scroller");
+  if (!scroller) return;
+  const scrollbarWidth = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
+  const scrollbarHeight = Math.max(0, scroller.offsetHeight - scroller.clientHeight);
+  document.documentElement.style.setProperty("--editor-scrollbar-width", `${scrollbarWidth}px`);
+  document.documentElement.style.setProperty("--editor-scrollbar-height", `${scrollbarHeight}px`);
 }
 
 function normalizeEditorDoc(doc) {
@@ -637,13 +657,12 @@ function normalizeEditorDoc(doc) {
 function currentDraftPayload() {
   if (!state.editor) return null;
   const fileName = document.getElementById("fileName");
-  const text = document.getElementById("text");
-  if (!fileName || !text) return null;
+  if (!fileName || !state.codeEditor) return null;
   return {
     id: state.editor.draftId,
     parentId: state.editor.parentId,
     name: fileName.value,
-    content: text.value,
+    content: getEditorContent(),
     originalName: state.editor.originalName,
     originalContent: state.editor.originalContent,
     snapshot: state.editor.snapshot
@@ -731,6 +750,7 @@ async function api(path, options = {}) {
           webLoginRequired: true,
           webAuthenticated: false
         };
+        clearEditorState();
         renderLogin();
       }
       throw err;
@@ -747,10 +767,12 @@ function handleOAuthReauthRequired(message) {
   if (dialog) dialog.remove();
   const themeDialog = document.getElementById("themeDialog");
   if (themeDialog) themeDialog.remove();
+  const versionDialog = document.getElementById("versionDialog");
+  if (versionDialog) versionDialog.remove();
   document.body.classList.remove("modal-open");
   state.unsavedExit = null;
   state.themeSaving = false;
-  state.editor = null;
+  clearEditorState();
   state.status = {
     ...(state.status || {}),
     authenticated: false,
@@ -784,6 +806,65 @@ function renderHeaderURL() {
   }
   const safeURL = escapeAttr(lan[0]);
   els.urlLine.innerHTML = `LAN: <a href="${safeURL}">${escapeHTML(lan[0])}</a>`;
+}
+
+function showVersionDialog() {
+  const dialog = ensureVersionDialog();
+  renderVersionChanges(dialog);
+  dialog.classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  dialog.querySelector("[data-version-close]")?.focus();
+}
+
+function ensureVersionDialog() {
+  let dialog = document.getElementById("versionDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "versionDialog";
+  dialog.className = "modal hidden";
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-version-close></div>
+  <section class="modalpanel versionpanel" role="dialog" aria-modal="true" aria-labelledby="versionTitle">
+    <div class="versionhead">
+      <h2 id="versionTitle">変更履歴</h2>
+      <button class="iconbtn" type="button" aria-label="閉じる" title="閉じる" data-version-close>×</button>
+    </div>
+    <div class="changeloglist" data-version-list></div>
+  </section>`;
+  dialog.addEventListener("click", event => {
+    if (!event.target.closest("[data-version-close]")) return;
+    closeVersionDialog();
+  });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeVersionDialog();
+  });
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function renderVersionChanges(dialog) {
+  const notes = Array.isArray(state.status?.changelog) ? state.status.changelog : [];
+  const list = dialog.querySelector("[data-version-list]");
+  if (!notes.length) {
+    list.innerHTML = `<p class="modalstatus">変更履歴を読み込めませんでした。</p>`;
+    return;
+  }
+  list.innerHTML = notes.map(note => {
+    const changes = Array.isArray(note.changes) ? note.changes : [];
+    return `<section class="releaseitem">
+      <h3>${escapeHTML(note.version || "")}<span>${escapeHTML(note.date || "")}</span></h3>
+      <ul>${changes.map(change => `<li>${escapeHTML(change)}</li>`).join("")}</ul>
+    </section>`;
+  }).join("");
+}
+
+function closeVersionDialog() {
+  const dialog = document.getElementById("versionDialog");
+  if (!dialog) return;
+  dialog.classList.add("hidden");
+  document.body.classList.remove("modal-open");
+  els.version.focus();
 }
 
 function startSidebarResize(event) {
@@ -834,6 +915,7 @@ function applySidebarWidth(width) {
   if (!els.shell) return;
   if (mobileQuery.matches) {
     els.shell.style.removeProperty("--sidebar-width");
+    updateEditorMetrics();
     return;
   }
   const next = clampSidebarWidth(width || 360);
@@ -843,6 +925,7 @@ function applySidebarWidth(width) {
     els.sidebarResize.setAttribute("aria-valuemax", String(clampSidebarWidth(Number.MAX_SAFE_INTEGER)));
     els.sidebarResize.setAttribute("aria-valuenow", String(next));
   }
+  updateEditorMetrics();
 }
 
 function clampSidebarWidth(width) {

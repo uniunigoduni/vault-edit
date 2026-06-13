@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=invisible-sidebar-resize">
+  <link rel="stylesheet" href="/style.css?v=codemirror-editor-2">
 </head>
 <body>
   <div id="progressBar" class="progressbar" aria-hidden="true"></div>
@@ -20,7 +20,7 @@
     <aside class="explorercol">
       <header class="topbar">
         <div class="brandblock">
-          <div class="brand">vault-edit <span id="version"></span></div>
+          <div class="brand">vault-edit <span id="version" role="button" tabindex="0" title="変更履歴"></span></div>
           <div id="urlLine" class="urlline"></div>
         </div>
         <div class="topactions">
@@ -46,6 +46,7 @@
     <div id="sidebarResize" class="sidebarresize" role="separator" aria-orientation="vertical" aria-label="左カラムの幅を調整" tabindex="0"></div>
     <section id="content" class="contentpane"></section>
   </main>
-  <script src="/app.js?v=invisible-sidebar-resize"></script>
+  <script src="/codemirror.bundle.js?v=codemirror-editor-2"></script>
+  <script src="/app.js?v=codemirror-editor-2"></script>
 </body>
 </html>

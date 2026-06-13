@@ -49,15 +49,19 @@ Delete `vault-edit_data/` to reset authentication, vault settings, Web UI passwo
 
 ## Build
 
-Go 1.23 or newer is required.
+Go 1.23 or newer is required. Node.js and npm are required when rebuilding the Web UI editor bundle.
 
 ```powershell
+npm install
+npm run build:web
 go build -o dist\vault-edit.exe .\cmd\vaultedit
 ```
 
 On Linux or macOS:
 
 ```sh
+npm install
+npm run build:web
 go build -o dist/vault-edit ./cmd/vaultedit
 ```
 
@@ -155,7 +159,7 @@ At the vault root, the folder label is shown as `Current folder: <folder name> (
 
 ## Editor
 
-The CLI and Web UI editors color only Markdown heading lines in green. In the CLI editor, long lines wrap to the terminal width.
+The CLI editor colors only Markdown heading lines in green, and long lines wrap to the terminal width. The Web UI editor uses a locally bundled CodeMirror 6 editor for Markdown coloring, cursor positioning, selection, and wrapping without a separate preview pane.
 
 Move above the first line to choose `Save` or `Back`. Choosing `Back` asks whether to discard changes first.
 
@@ -177,6 +181,7 @@ The Web UI supports:
 - Discard
 - Server-saved theme selection from 20 built-in themes
 - Resizable left Explorer column on desktop-sized screens
+- Clickable version history from the version label next to the app title
 - OAuth and vault setting reset
 - Logout
 

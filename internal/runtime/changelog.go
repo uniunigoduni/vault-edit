@@ -1,0 +1,27 @@
+package runtime
+
+type ReleaseNote struct {
+	Version string   `json:"version"`
+	Date    string   `json:"date"`
+	Changes []string `json:"changes"`
+}
+
+var Changelog = []ReleaseNote{
+	{
+		Version: "0.2.0",
+		Date:    "2026-06-13",
+		Changes: []string{
+			"Web UI のエディタを CodeMirror 6 に置き換え、重ね合わせなしで Markdown の色分けを行うようにしました。",
+			"長い日本語行の折り返し、カーソル位置、選択範囲が同じエディタ内で揃うようにしました。",
+			"タイトル横のバージョン表示をクリックすると変更一覧を見られるようにしました。",
+			"Web UI のテーマ選択、未保存変更の確認、OAuth 再認証案内、デスクトップ幅での左カラム調整を整えました。",
+		},
+	},
+	{
+		Version: "0.1.0",
+		Date:    "2026-06-05",
+		Changes: []string{
+			"Google Drive 上の Obsidian vault にある Markdown ファイルを CLI と Web UI から編集できる初期版です。",
+		},
+	},
+}
