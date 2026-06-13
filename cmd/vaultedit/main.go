@@ -10,6 +10,7 @@ import (
 	"golang.org/x/term"
 
 	"vaultedit/internal/config"
+	"vaultedit/internal/i18n"
 	"vaultedit/internal/runtime"
 	"vaultedit/internal/tui"
 	"vaultedit/internal/web"
@@ -56,16 +57,29 @@ func hasInteractiveTerminal() bool {
 }
 
 func runHeadless(app *runtime.App) {
-	fmt.Println("TTYがないためWeb UIのみで起動しています。")
+	language, _ := app.Language()
+	if i18n.IsEnglish(language) {
+		fmt.Println("No TTY detected. Starting Web UI only.")
+	} else {
+		fmt.Println("TTYがないためWeb UIのみで起動しています。")
+	}
 	lanURLs := app.WebLANURLs()
 	if len(lanURLs) == 0 {
-		fmt.Println("LAN用Web UI URLを検出できませんでした。")
+		if i18n.IsEnglish(language) {
+			fmt.Println("No LAN Web UI URL was detected.")
+		} else {
+			fmt.Println("LAN用Web UI URLを検出できませんでした。")
+		}
 	} else {
 		for _, url := range lanURLs {
 			fmt.Println("Web UI:", url)
 		}
 	}
-	fmt.Println("Webログインパスワード:", app.Paths.WebPasswordFile)
+	if i18n.IsEnglish(language) {
+		fmt.Println("Web login password:", app.Paths.WebPasswordFile)
+	} else {
+		fmt.Println("Webログインパスワード:", app.Paths.WebPasswordFile)
+	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

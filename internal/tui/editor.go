@@ -7,6 +7,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"vaultedit/internal/core"
+	"vaultedit/internal/i18n"
 )
 
 type editorAction int
@@ -157,10 +158,16 @@ func (e *editorState) clampColumn() {
 	}
 }
 
-func (e editorState) view(height, width int) string {
+func (e editorState) view(height, width int, language string) string {
 	var out strings.Builder
-	save := buttonStyle(e.toolbar && e.toolbarIndex == 0).Render("保存")
-	discard := buttonStyle(e.toolbar && e.toolbarIndex == 1).Render("戻る")
+	saveLabel := "保存"
+	discardLabel := "戻る"
+	if i18n.IsEnglish(language) {
+		saveLabel = "Save"
+		discardLabel = "Back"
+	}
+	save := buttonStyle(e.toolbar && e.toolbarIndex == 0).Render(saveLabel)
+	discard := buttonStyle(e.toolbar && e.toolbarIndex == 1).Render(discardLabel)
 	out.WriteString(save + "  " + discard + "\n\n")
 
 	bodyHeight := height - 4

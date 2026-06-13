@@ -8,6 +8,15 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.4.0",
+		Date:    "2026-06-13",
+		Changes: []string{
+			"Web UI と CLI/TUI に英語表示を追加しました。",
+			"設定の Language から言語を選び、選択した言語をサーバー側の web_settings.json に保存するようにしました。",
+			"CLI/TUI の初回起動時に Language を選べるようにし、タイトルメニューにも Language を追加しました。",
+		},
+	},
+	{
 		Version: "0.3.1",
 		Date:    "2026-06-13",
 		Changes: []string{

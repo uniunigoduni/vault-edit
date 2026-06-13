@@ -18,6 +18,7 @@ import (
 	"vaultedit/internal/core"
 	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
+	"vaultedit/internal/i18n"
 	"vaultedit/internal/runtime"
 	"vaultedit/internal/setup"
 )
@@ -116,6 +117,8 @@ type statusResponse struct {
 	Vault             config.AppConfig      `json:"vault"`
 	ThemeID           string                `json:"themeId"`
 	Themes            []themeDefinition     `json:"themes"`
+	Language          string                `json:"language"`
+	Languages         []i18n.Language       `json:"languages"`
 	Changelog         []runtime.ReleaseNote `json:"changelog"`
 }
 
@@ -128,10 +131,19 @@ type themeRequest struct {
 	ID string `json:"id"`
 }
 
+type languageRequest struct {
+	ID string `json:"id"`
+}
+
 type themeResponse struct {
 	ThemeID string            `json:"themeId"`
 	Theme   themeDefinition   `json:"theme"`
 	Themes  []themeDefinition `json:"themes"`
+}
+
+type languageResponse struct {
+	Language  string          `json:"language"`
+	Languages []i18n.Language `json:"languages"`
 }
 
 type saveRequest struct {
@@ -186,6 +198,7 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/draft/save", a.requireLogin(a.draftSave))
 	mux.HandleFunc("/api/folder", a.requireLogin(a.folder))
 	mux.HandleFunc("/api/theme", a.requireLogin(a.theme))
+	mux.HandleFunc("/api/language", a.requireLogin(a.language))
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
 	mux.HandleFunc("/api/reset/oauth", a.requireLogin(a.resetOAuth))
 	mux.HandleFunc("/api/reset/vault", a.requireLogin(a.resetVault))
@@ -201,6 +214,11 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	language, err := a.languageID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	webAuthenticated := a.isAuthenticated(r)
 	if !webAuthenticated {
 		writeJSON(w, statusResponse{
@@ -212,6 +230,8 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 			WebAuthenticated: false,
 			ThemeID:          themeID,
 			Themes:           allThemes(),
+			Language:         language,
+			Languages:        i18n.Languages(),
 			Changelog:        runtime.Changelog,
 		})
 		return
@@ -230,12 +250,14 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		WebPasswordFile:   a.app.Paths.WebPasswordFile,
 		WebLoginRequired:  true,
 		WebAuthenticated:  true,
-		SetupHTML:         setup.HTML(a.app.Paths.OAuthClientFile),
+		SetupHTML:         setup.HTML(a.app.Paths.OAuthClientFile, language),
 		OAuthClientExists: a.app.Auth.OAuthClientExists(),
 		Authenticated:     a.app.Auth.TokenExists(),
 		Vault:             cfg,
 		ThemeID:           themeID,
 		Themes:            allThemes(),
+		Language:          language,
+		Languages:         i18n.Languages(),
 		Changelog:         runtime.Changelog,
 	})
 }
@@ -643,6 +665,26 @@ func (a *apiServer) theme(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (a *apiServer) language(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req languageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := a.app.SaveLanguage(req.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, languageResponse{
+		Language:  i18n.ValidLanguage(req.ID),
+		Languages: i18n.Languages(),
+	})
+}
+
 func (a *apiServer) reset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
@@ -718,6 +760,14 @@ func (a *apiServer) themeID() (string, error) {
 		return "", err
 	}
 	return validThemeID(settings.ThemeID), nil
+}
+
+func (a *apiServer) languageID() (string, error) {
+	settings, err := a.app.WebSettings()
+	if err != nil {
+		return "", err
+	}
+	return i18n.ValidLanguage(settings.Language), nil
 }
 
 func (a *apiServer) requireLogin(next http.HandlerFunc) http.HandlerFunc {

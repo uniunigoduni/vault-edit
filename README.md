@@ -40,7 +40,7 @@ That folder contains files such as:
 - `oauth_client.json`: the OAuth client JSON downloaded from Google Cloud
 - `token.json`: the OAuth refresh token
 - `config.json`: the selected vault root
-- `web_settings.json`: Web UI settings such as the selected theme
+- `web_settings.json`: settings such as the selected theme and language
 - `web_password.txt`: the Web UI login password
 - `web_port.json`: the current Web UI URL information
 - `auth_url.txt`: the OAuth authorization URL
@@ -155,7 +155,9 @@ Explorer entries are ordered as follows:
 5. `.md` files
 6. Other files
 
-At the vault root, the folder label is shown as `Current folder: <folder name> (root folder)`. If you move up from the first item at the root, the `vault-edit` title in the header becomes selected. Press Enter there to open the reset confirmation.
+At the vault root, the folder label is shown as `Current folder: <folder name> (root folder)`. If you move up from the first item at the root, the `vault-edit` title in the header becomes selected. Press Enter there to open the title menu. The title menu includes `Language`, OAuth reset, and root folder reset.
+
+On first interactive CLI startup, vault-edit asks you to choose a language. The choice is saved in `vault-edit_data/web_settings.json`.
 
 ## Editor
 
@@ -180,6 +182,7 @@ The Web UI supports:
 - Save
 - Discard
 - Server-saved theme selection from 35 built-in themes
+- Server-saved language selection from the `Language` setting
 - Resizable left Explorer column on desktop-sized screens
 - Clickable version history from the version label next to the app title
 - OAuth and vault setting reset

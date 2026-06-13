@@ -234,6 +234,12 @@ func TestStatusReturnsThemeCatalogWithoutLogin(t *testing.T) {
 	if len(response.Themes) != len(themeCatalog) {
 		t.Fatalf("theme count=%d", len(response.Themes))
 	}
+	if response.Language != "ja" {
+		t.Fatalf("Language=%q", response.Language)
+	}
+	if len(response.Languages) != 2 {
+		t.Fatalf("language count=%d", len(response.Languages))
+	}
 }
 
 func TestThemeEndpointSavesServerSetting(t *testing.T) {
@@ -284,6 +290,54 @@ func TestThemeEndpointSavesServerSetting(t *testing.T) {
 	}
 	if len(status.Themes) != len(themeCatalog) {
 		t.Fatalf("theme count=%d", len(status.Themes))
+	}
+}
+
+func TestLanguageEndpointSavesServerSetting(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/language", strings.NewReader(`{"id":"en"}`))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("language save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var saved languageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatalf("decode language response: %v", err)
+	}
+	if saved.Language != "en" || len(saved.Languages) != 2 {
+		t.Fatalf("unexpected saved language: %#v", saved)
+	}
+	settings, err := app.WebSettings()
+	if err != nil {
+		t.Fatalf("load web settings: %v", err)
+	}
+	if settings.Language != "en" {
+		t.Fatalf("server language setting=%q", settings.Language)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status after language save=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var status statusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if status.Language != "en" {
+		t.Fatalf("status Language=%q", status.Language)
 	}
 }
 

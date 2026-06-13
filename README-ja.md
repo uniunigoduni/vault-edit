@@ -40,7 +40,7 @@ Explorer でフォルダを開くたびに、そのフォルダの内容を Goog
 - `oauth_client.json`: Google Cloud からダウンロードした OAuth client JSON
 - `token.json`: OAuth の refresh token
 - `config.json`: 選択した vault root
-- `web_settings.json`: 選択したテーマなどの Web UI 設定
+- `web_settings.json`: 選択したテーマや言語などの設定
 - `web_password.txt`: Web UI ログインパスワード
 - `web_port.json`: 起動中の Web UI URL 情報
 - `auth_url.txt`: OAuth 認証用 URL
@@ -155,7 +155,9 @@ Explorer では、上から順に次の項目が表示されます。
 5. `.md` ファイル
 6. その他のファイル
 
-ルートフォルダでは、表示は `現在のフォルダ：<フォルダ名>（ルートフォルダ）` になります。ルートフォルダで一番上の項目からさらに上へ移動すると、画面上部の `vault-edit` タイトルを選択できます。そこで Enter を押すとリセット確認が出ます。
+ルートフォルダでは、表示は `現在のフォルダ：<フォルダ名>（ルートフォルダ）` になります。ルートフォルダで一番上の項目からさらに上へ移動すると、画面上部の `vault-edit` タイトルを選択できます。そこで Enter を押すとタイトルメニューが開きます。タイトルメニューには `Language`、OAuth 認証のリセット、ルートフォルダのリセットがあります。
+
+対話可能な CLI の初回起動時は Language を選択します。選択した言語は `vault-edit_data/web_settings.json` に保存されます。
 
 ## エディタ
 
@@ -180,6 +182,7 @@ Web UI では次の操作ができます。
 - 保存
 - 破棄
 - 35種類の内蔵テーマから選ぶテーマ変更（サーバー保存）
+- `Language` 設定から選ぶ言語変更（サーバー保存）
 - デスクトップ幅での左 Explorer カラム幅調整
 - アプリタイトル横のバージョン表示から開く変更履歴
 - OAuth 認証と vault 設定のリセット
