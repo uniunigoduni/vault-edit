@@ -26,8 +26,9 @@ import (
 var embeddedAssets embed.FS
 
 const (
-	defaultWebPort = 18231
-	maxPortRetries = 50
+	defaultWebPort          = 18231
+	maxPortRetries          = 50
+	oauthReauthRequiredCode = "oauth_reauth_required"
 )
 
 type Server struct {
@@ -326,12 +327,12 @@ func (a *apiServer) vaultFolders(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	folders, err := client.ListFolders(r.Context(), parentID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, folders)
@@ -378,12 +379,12 @@ func (a *apiServer) list(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	files, err := client.ListChildren(r.Context(), folderID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	canGoParent := r.URL.Query().Get("parent") == "1"
@@ -403,12 +404,12 @@ func (a *apiServer) file(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	content, meta, err := client.DownloadText(r.Context(), fileID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, map[string]any{
@@ -439,7 +440,7 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
@@ -449,7 +450,7 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		Snapshot: req.Snapshot,
 	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, result)
@@ -534,7 +535,7 @@ func (a *apiServer) draftSave(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
@@ -544,7 +545,7 @@ func (a *apiServer) draftSave(w http.ResponseWriter, r *http.Request) {
 		Snapshot: d.Snapshot,
 	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	if err := a.app.Drafts.Delete(d.ID); err != nil {
@@ -574,12 +575,12 @@ func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, err)
+		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	result, err := drive.CreateFolderUnique(r.Context(), client, req.ParentID, strings.TrimSpace(req.Name))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, result)
@@ -630,6 +631,24 @@ func writeError(w http.ResponseWriter, status int, err error) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func writeErrorCode(w http.ResponseWriter, status int, code string, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"code":  code,
+		"error": err.Error(),
+	})
+}
+
+func (a *apiServer) writeAppError(w http.ResponseWriter, status int, err error) {
+	err = a.app.HandleAuthError(err)
+	if errors.Is(err, auth.ErrOAuthReauthRequired) {
+		writeErrorCode(w, http.StatusUnauthorized, oauthReauthRequiredCode, err)
+		return
+	}
+	writeError(w, status, err)
 }
 
 func methodNotAllowed(w http.ResponseWriter) {

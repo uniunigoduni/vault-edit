@@ -428,6 +428,11 @@ body.setup-mode .contentpane {
   overflow-wrap: anywhere;
 }
 
+.authreason {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 .loginform {
   display: flex;
   gap: 8px;

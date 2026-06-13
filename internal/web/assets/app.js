@@ -12,6 +12,7 @@ const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
 const fontChoices = new Set(["gothic", "mincho"]);
 const defaultFontChoice = "gothic";
+const oauthReauthRequiredCode = "oauth_reauth_required";
 
 const els = {
   version: document.getElementById("version"),
@@ -164,11 +165,13 @@ function renderMissingClient() {
   document.getElementById("reloadBtn").addEventListener("click", boot);
 }
 
-function renderAuth() {
+function renderAuth(message = "") {
   showSetupMode();
-  setStatus("OAuth認証が必要です");
+  setStatus(message || "OAuth認証が必要です");
+  const reason = message ? `<p class="authreason">${escapeHTML(message)}</p>` : "";
   els.content.innerHTML = `<section class="setup">
     <h1>OAuth</h1>
+    ${reason}
     <button class="primary" id="authBtn" type="button">Start OAuth</button>
     <div id="authLink"></div>
   </section>`;
@@ -419,6 +422,11 @@ function showUnsavedExitDialog(action) {
           resolve(false);
         }
       } catch (err) {
+        if (err.code === oauthReauthRequiredCode) {
+          close();
+          resolve(false);
+          return;
+        }
         status.textContent = err.message;
         setStatus(err.message);
         setUnsavedExitBusy(dialog, false, err.message);
@@ -679,19 +687,40 @@ async function api(path, options = {}) {
       ...options
     });
     const data = await response.json();
-    if (response.status === 401 && path !== "/api/login") {
-      state.status = {
-        ...(state.status || {}),
-        webLoginRequired: true,
-        webAuthenticated: false
-      };
-      renderLogin();
+    if (!response.ok) {
+      const err = new Error(data.error || response.statusText);
+      err.code = data.code || "";
+      if (response.status === 401 && data.code === oauthReauthRequiredCode) {
+        handleOAuthReauthRequired(err.message);
+      } else if (response.status === 401 && path !== "/api/login") {
+        state.status = {
+          ...(state.status || {}),
+          webLoginRequired: true,
+          webAuthenticated: false
+        };
+        renderLogin();
+      }
+      throw err;
     }
-    if (!response.ok) throw new Error(data.error || response.statusText);
     return data;
   } finally {
     stopLoading();
   }
+}
+
+function handleOAuthReauthRequired(message) {
+  flushDraft(true);
+  const dialog = document.getElementById("unsavedExitDialog");
+  if (dialog) dialog.remove();
+  document.body.classList.remove("modal-open");
+  state.unsavedExit = null;
+  state.editor = null;
+  state.status = {
+    ...(state.status || {}),
+    authenticated: false,
+    oauthClientExists: true
+  };
+  renderAuth(message);
 }
 
 function startLoading() {

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/oauth2"
+
 	"vaultedit/internal/config"
 )
 
@@ -38,6 +40,21 @@ func TestCompleteRejectsWithoutActiveSession(t *testing.T) {
 	err := manager.Complete(context.Background(), "code-1", "state-1")
 	if !errors.Is(err, ErrNoActiveSession) {
 		t.Fatalf("Complete error=%v", err)
+	}
+}
+
+func TestIsReauthRequired(t *testing.T) {
+	if !IsReauthRequired(&oauth2.RetrieveError{ErrorCode: "invalid_grant", ErrorDescription: "Token has been expired or revoked."}) {
+		t.Fatal("invalid_grant retrieve error was not treated as reauth-required")
+	}
+	if !IsReauthRequired(errors.New(`Get "https://example.test": oauth2: "invalid_grant" "Token has been expired or revoked."`)) {
+		t.Fatal("invalid_grant string fallback was not treated as reauth-required")
+	}
+	if IsReauthRequired(&oauth2.RetrieveError{ErrorCode: "invalid_request"}) {
+		t.Fatal("invalid_request was treated as reauth-required")
+	}
+	if IsReauthRequired(errors.New("unrelated")) {
+		t.Fatal("unrelated error was treated as reauth-required")
 	}
 }
 
