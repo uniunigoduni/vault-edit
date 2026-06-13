@@ -223,6 +223,156 @@ var themeCatalog = []themeDefinition{
 			Accent: "#2da44e", Accent2: "#0969da", Danger: "#cf222e",
 		},
 	},
+	{
+		ID:   "phosphor-terminal",
+		Name: "Phosphor Terminal",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#020403", Panel: "#061109", Panel2: "#0b1b10", Surface: "#000000",
+			Text: "#7cff9b", Muted: "#3f9f5b", Line: "#175c2b",
+			Accent: "#39ff6a", Accent2: "#9dffb4", Danger: "#ff6b6b",
+		},
+	},
+	{
+		ID:   "soft-paper",
+		Name: "Soft Paper",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#fbfaf7", Panel: "#f3f0ea", Panel2: "#e8e3da", Surface: "#fffdf8",
+			Text: "#25211c", Muted: "#6d665d", Line: "#d8d1c6",
+			Accent: "#5f7f4f", Accent2: "#6d748e", Danger: "#a24f45",
+		},
+	},
+	{
+		ID:   "soft-carbon",
+		Name: "Soft Carbon",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#0e0e0d", Panel: "#171715", Panel2: "#24231f", Surface: "#090908",
+			Text: "#dfd9cf", Muted: "#9a9286", Line: "#34322d",
+			Accent: "#b6c58a", Accent2: "#8aa6a3", Danger: "#d27a6c",
+		},
+	},
+	{
+		ID:   "washi",
+		Name: "Washi",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f8f4e6", Panel: "#ede4cd", Panel2: "#dfd2b6", Surface: "#fffaf0",
+			Text: "#2b2218", Muted: "#74624c", Line: "#d6c7aa",
+			Accent: "#5b7e45", Accent2: "#2f5d62", Danger: "#9f4536",
+		},
+	},
+	{
+		ID:   "sumi",
+		Name: "Sumi",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#161412", Panel: "#211d19", Panel2: "#302a23", Surface: "#0f0d0b",
+			Text: "#e7ded2", Muted: "#a89985", Line: "#443b31",
+			Accent: "#b8a46f", Accent2: "#7f9d8e", Danger: "#c66b58",
+		},
+	},
+	{
+		ID:   "ai-iro",
+		Name: "Ai-iro",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#0f1c24", Panel: "#172832", Panel2: "#213744", Surface: "#09151b",
+			Text: "#d7e8e8", Muted: "#8aa9aa", Line: "#31505b",
+			Accent: "#94b99f", Accent2: "#78b7c5", Danger: "#d28375",
+		},
+	},
+	{
+		ID:   "sakura-mist",
+		Name: "Sakura Mist",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#fff7f7", Panel: "#f7e9ea", Panel2: "#eadadd", Surface: "#fffdfb",
+			Text: "#3b2b30", Muted: "#7a666d", Line: "#e3ccd1",
+			Accent: "#9a6f7a", Accent2: "#7d8f7a", Danger: "#b75b68",
+		},
+	},
+	{
+		ID:   "matcha-clay",
+		Name: "Matcha Clay",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f0ead8", Panel: "#dfd7bf", Panel2: "#cbc2a7", Surface: "#f7f1df",
+			Text: "#313023", Muted: "#6b684e", Line: "#beb697",
+			Accent: "#6f7f39", Accent2: "#8a6f45", Danger: "#9c5649",
+		},
+	},
+	{
+		ID:   "copper-night",
+		Name: "Copper Night",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1c1411", Panel: "#261b17", Panel2: "#3a2921", Surface: "#120d0b",
+			Text: "#ead6c6", Muted: "#b09380", Line: "#4a382f",
+			Accent: "#d59b63", Accent2: "#8fb0a0", Danger: "#e07a5f",
+		},
+	},
+	{
+		ID:   "blueprint",
+		Name: "Blueprint",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#071826", Panel: "#0d2234", Panel2: "#15344d", Surface: "#04111c",
+			Text: "#d6e9f7", Muted: "#8fb2c9", Line: "#254d68",
+			Accent: "#8fd3ff", Accent2: "#b7c98d", Danger: "#ff8f8f",
+		},
+	},
+	{
+		ID:   "plum-wine",
+		Name: "Plum Wine",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#21131c", Panel: "#2d1b27", Panel2: "#402737", Surface: "#180d14",
+			Text: "#eadce5", Muted: "#b293a6", Line: "#513347",
+			Accent: "#d68aa6", Accent2: "#b9a46a", Danger: "#ec7f7f",
+		},
+	},
+	{
+		ID:   "olive-grove",
+		Name: "Olive Grove",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#15180f", Panel: "#202416", Panel2: "#303622", Surface: "#0f120a",
+			Text: "#e1dcc4", Muted: "#a8a078", Line: "#43482e",
+			Accent: "#b3c36b", Accent2: "#83a99a", Danger: "#c97963",
+		},
+	},
+	{
+		ID:   "porcelain",
+		Name: "Porcelain",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f4f8f8", Panel: "#e7eeee", Panel2: "#d8e3e2", Surface: "#fbffff",
+			Text: "#243235", Muted: "#5f7376", Line: "#c6d5d4",
+			Accent: "#407f7f", Accent2: "#5d7195", Danger: "#a95757",
+		},
+	},
+	{
+		ID:   "sepia-ink",
+		Name: "Sepia Ink",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f2e5d0", Panel: "#e4d2b5", Panel2: "#d4bea0", Surface: "#f9ecd8",
+			Text: "#3a2a1f", Muted: "#765f4a", Line: "#c8ad8d",
+			Accent: "#7d6b35", Accent2: "#8a5947", Danger: "#9d453e",
+		},
+	},
+	{
+		ID:   "midnight-slate",
+		Name: "Midnight Slate",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#10151a", Panel: "#171e25", Panel2: "#232d36", Surface: "#0a0f13",
+			Text: "#d7dde1", Muted: "#8f9aa3", Line: "#35414b",
+			Accent: "#9dbb72", Accent2: "#76a8bd", Danger: "#d97878",
+		},
+	},
 }
 
 func allThemes() []themeDefinition {

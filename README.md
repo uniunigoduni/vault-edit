@@ -179,7 +179,7 @@ The Web UI supports:
 - Markdown editing
 - Save
 - Discard
-- Server-saved theme selection from 20 built-in themes
+- Server-saved theme selection from 35 built-in themes
 - Resizable left Explorer column on desktop-sized screens
 - Clickable version history from the version label next to the app title
 - OAuth and vault setting reset
