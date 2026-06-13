@@ -8,6 +8,14 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.3.1",
+		Date:    "2026-06-13",
+		Changes: []string{
+			"Web UI の左カラムを狭めた時に、操作行を短い表示へ切り替えるようにしました。",
+			"狭い左カラムでは LAN 表示を隠し、ステータス文と Markdown ファイル名を1行でクリップするようにしました。",
+		},
+	},
+	{
 		Version: "0.3.0",
 		Date:    "2026-06-13",
 		Changes: []string{

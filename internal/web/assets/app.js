@@ -286,11 +286,13 @@ async function renderExplorer(message = "") {
   state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
   const leadingSpacer = state.path.length === 1 ? `<div class="row-spacer" aria-hidden="true"></div>` : "";
   const rows = entries.map((entry, i) => {
-    let label = entry.name;
-    if (entry.kind === "folder") label = `📁 ${label}`;
-    if (entry.kind === "md") label = `📝 ${label}`;
-    if (entry.kind === "other") label = `□ ${label}`;
-    return `<button class="row" data-index="${i}">${escapeHTML(label)}</button>`;
+    const compactLabel = compactExplorerLabel(entry);
+    const icon = explorerIcon(entry.kind);
+    return `<button class="row row-${escapeAttr(entry.kind)}" data-index="${i}" title="${escapeAttr(entry.name)}">
+      ${icon ? `<span class="rowicon" aria-hidden="true">${escapeHTML(icon)}</span>` : ""}
+      <span class="rowlabel rowlabel-full">${escapeHTML(entry.name)}</span>
+      <span class="rowlabel rowlabel-compact">${escapeHTML(compactLabel)}</span>
+    </button>`;
   });
   els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDraftWarning()}`;
   renderEmptyEditorPane();
@@ -616,6 +618,20 @@ function displayMarkdownName(name) {
   const trimmed = String(name || "").trim();
   if (!trimmed) return "無題.md";
   return /\.md$/i.test(trimmed) ? trimmed : `${trimmed}.md`;
+}
+
+function compactExplorerLabel(entry) {
+  if (entry.kind === "parent") return "←up";
+  if (entry.kind === "new-folder") return "new subfolder";
+  if (entry.kind === "new-md") return "new md";
+  return entry.name;
+}
+
+function explorerIcon(kind) {
+  if (kind === "folder") return "📁";
+  if (kind === "md") return "📝";
+  if (kind === "other") return "□";
+  return "";
 }
 
 function discardStatus() {
