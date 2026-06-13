@@ -8,7 +8,8 @@ const state = {
   draftPromise: null,
   pendingRequests: 0,
   unsavedExit: null,
-  themeSaving: false
+  themeSaving: false,
+  languageSaving: false
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
@@ -16,9 +17,154 @@ const sidebarWidthStorageKey = "vault-edit-sidebar-width";
 const fontChoices = new Set(["gothic", "mincho"]);
 const defaultFontChoice = "gothic";
 const defaultThemeID = "default";
+const defaultLanguage = "ja";
+const languageChoices = new Set(["ja", "en"]);
 const oauthReauthRequiredCode = "oauth_reauth_required";
 const sidebarMinWidth = 240;
 const sidebarMaxRatio = 0.62;
+
+const text = {
+  ja: {
+    versionLabel: "変更履歴",
+    settings: "設定",
+    font: "フォント",
+    gothic: "ゴシック",
+    mincho: "明朝",
+    theme: "テーマ選択",
+    logout: "ログアウト",
+    resetOAuth: "OAuthをリセット",
+    resetVault: "ルートフォルダをリセット",
+    loginRequired: "Web UIへのログインが必要です",
+    loginDescription: "ログインパスワードは実行端末の次のファイルに保存されています。",
+    loginLAN: "ローカルネットワーク内の別端末からは、必要に応じて次のURLを開いてください。",
+    noLAN: "LAN用URLを検出できませんでした。",
+    oauthClientMissing: "OAuthクライアントJSONを配置してください",
+    oauthRequired: "OAuth認証が必要です",
+    authOpen: "認証ページを開く",
+    authPasteHelp: "別端末で認証して 127.0.0.1 のエラー画面になった場合は、アドレスバーのURLをここに貼り付けてください。",
+    authComplete: "認証を完了",
+    authOpenStatus: "認証ページを開いてください",
+    authDone: "OAuth認証が完了しました",
+    vaultSelecting: name => `vault root選択: ${name}`,
+    vaultSelectCurrent: "このフォルダをvaultに設定",
+    parentFolder: "親フォルダへ戻る",
+    currentFolder: name => `現在のフォルダ: ${name}`,
+    rootSuffix: "（ルートフォルダ）",
+    promptFolderName: "フォルダ名を入力してください",
+    folderCreated: name => `フォルダを作成しました: ${name}`,
+    loadingFile: name => `${name}を読み込んでいます`,
+    editorLoadError: "エディタを読み込めませんでした。ページを再読み込みしてください。",
+    editorPlaceholder: "ここに内容を入力",
+    save: "保存",
+    back: "戻る",
+    oauthResetConfirm: "OAuth認証をリセットしますか？",
+    vaultResetConfirm: "ルートフォルダをリセットしますか？",
+    unsavedTitle: "未保存の変更があります",
+    saveAndExit: "保存して終了",
+    discardAndExit: "保存せず終了",
+    cancel: "キャンセル",
+    saving: "保存しています...",
+    exiting: "終了しています...",
+    savingFile: name => `${name}を保存しています`,
+    editing: name => `${name}を編集中`,
+    creating: name => `${name}を新規作成中`,
+    untitled: "無題.md",
+    discarded: name => `${name}の変更を破棄しました`,
+    duplicateCreated: name => `同名ファイルがあるため ${name} として新規作成しました`,
+    conflictSaved: name => `競合を検知したため ${name} として別名保存しました`,
+    created: name => `${name}を新規作成しました`,
+    saved: name => `${name}を保存しました`,
+    discardConfirm: "変更を破棄しますか？",
+    draftDiscarded: name => `${name}の変更を破棄しました`,
+    draftBoth: "未保存の変更と未保存の新規作成があります",
+    draftNew: "未保存の新規作成があります",
+    draftChanged: "未保存の変更があります",
+    open: "開く",
+    discard: "破棄",
+    versionTitle: "変更履歴",
+    close: "閉じる",
+    changelogMissing: "変更履歴を読み込めませんでした。",
+    themeMissing: "テーマ一覧を読み込めませんでした",
+    themeTitle: "テーマ選択",
+    themeSaving: "保存しています...",
+    themeSaved: name => `保存しました: ${name}`,
+    themeChanged: name => `テーマを変更しました: ${name}`,
+    languageChanged: "言語を変更しました",
+    upCompact: "←up",
+    newFolderCompact: "new subfolder",
+    newMDCompact: "new md"
+  },
+  en: {
+    versionLabel: "Changelog",
+    settings: "Settings",
+    font: "Font",
+    gothic: "Gothic",
+    mincho: "Mincho",
+    theme: "Theme",
+    logout: "Logout",
+    resetOAuth: "Reset OAuth",
+    resetVault: "Reset root folder",
+    loginRequired: "Web UI login is required",
+    loginDescription: "The login password is saved in this file on the machine running vault-edit.",
+    loginLAN: "From another device on the local network, open one of these URLs if needed.",
+    noLAN: "No LAN URL was detected.",
+    oauthClientMissing: "Place the OAuth client JSON file",
+    oauthRequired: "OAuth authentication is required",
+    authOpen: "Open authentication page",
+    authPasteHelp: "If you authenticate from another device and land on a 127.0.0.1 error page, paste the address-bar URL here.",
+    authComplete: "Complete authentication",
+    authOpenStatus: "Open the authentication page",
+    authDone: "OAuth authentication completed",
+    vaultSelecting: name => `Select vault root: ${name}`,
+    vaultSelectCurrent: "Use this folder as vault root",
+    parentFolder: "up",
+    currentFolder: name => `Current folder: ${name}`,
+    rootSuffix: " (root folder)",
+    promptFolderName: "Enter folder name",
+    folderCreated: name => `Created folder: ${name}`,
+    loadingFile: name => `Loading ${name}`,
+    editorLoadError: "Could not load the editor. Reload the page.",
+    editorPlaceholder: "Type here",
+    save: "Save",
+    back: "Back",
+    oauthResetConfirm: "Reset OAuth authentication?",
+    vaultResetConfirm: "Reset root folder?",
+    unsavedTitle: "You have unsaved changes",
+    saveAndExit: "Save and leave",
+    discardAndExit: "Leave without saving",
+    cancel: "Cancel",
+    saving: "Saving...",
+    exiting: "Leaving...",
+    savingFile: name => `Saving ${name}`,
+    editing: name => `Editing ${name}`,
+    creating: name => `Creating ${name}`,
+    untitled: "untitled.md",
+    discarded: name => `Discarded changes to ${name}`,
+    duplicateCreated: name => `A file with the same name exists, so ${name} was created instead`,
+    conflictSaved: name => `A conflict was detected, so ${name} was saved as a separate file`,
+    created: name => `Created ${name}`,
+    saved: name => `Saved ${name}`,
+    discardConfirm: "Discard changes?",
+    draftDiscarded: name => `Discarded changes to ${name}`,
+    draftBoth: "There are unsaved changes and an unsaved new file",
+    draftNew: "There is an unsaved new file",
+    draftChanged: "There are unsaved changes",
+    open: "Open",
+    discard: "Discard",
+    versionTitle: "Changelog",
+    close: "Close",
+    changelogMissing: "Could not load the changelog.",
+    themeMissing: "Could not load themes",
+    themeTitle: "Theme",
+    themeSaving: "Saving...",
+    themeSaved: name => `Saved: ${name}`,
+    themeChanged: name => `Changed theme: ${name}`,
+    languageChanged: "Language was changed",
+    upCompact: "up",
+    newFolderCompact: "new folder",
+    newMDCompact: "new md"
+  }
+};
 
 const els = {
   version: document.getElementById("version"),
@@ -31,6 +177,8 @@ const els = {
   settingsMenu: document.getElementById("settingsMenu"),
   theme: document.getElementById("themeBtn"),
   fontButtons: document.querySelectorAll("[data-font-choice]"),
+  languageButtons: document.querySelectorAll("[data-language-choice]"),
+  fontLabel: document.getElementById("fontSettingLabel"),
   resetOAuth: document.getElementById("resetOAuthBtn"),
   resetVault: document.getElementById("resetVaultBtn"),
   logout: document.getElementById("logoutBtn"),
@@ -51,6 +199,12 @@ window.addEventListener("resize", updateEditorMetrics);
 els.fontButtons.forEach(button => {
   button.addEventListener("click", () => {
     saveFontChoice(button.dataset.fontChoice);
+  });
+});
+
+els.languageButtons.forEach(button => {
+  button.addEventListener("click", () => {
+    selectLanguage(button.dataset.languageChoice);
   });
 });
 
@@ -103,7 +257,7 @@ document.addEventListener("click", event => {
 });
 
 els.resetOAuth.addEventListener("click", async () => {
-  if (!confirm("OAuth認証をリセットしますか？")) return;
+  if (!confirm(t("oauthResetConfirm"))) return;
   await confirmUnsavedExit(async () => {
     flushDraft(true);
     await api("/api/reset/oauth", { method: "POST" });
@@ -115,7 +269,7 @@ els.resetOAuth.addEventListener("click", async () => {
 });
 
 els.resetVault.addEventListener("click", async () => {
-  if (!confirm("ルートフォルダをリセットしますか？")) return;
+  if (!confirm(t("vaultResetConfirm"))) return;
   await confirmUnsavedExit(async () => {
     flushDraft(true);
     await api("/api/reset/vault", { method: "POST" });
@@ -160,16 +314,17 @@ document.addEventListener("visibilitychange", () => {
 async function boot() {
   try {
     state.status = await api("/api/status");
+    applyLanguageFromStatus();
     applyThemeFromStatus();
     els.version.textContent = state.status.version;
-    els.version.setAttribute("aria-label", `変更履歴 ${state.status.version}`);
+    els.version.setAttribute("aria-label", `${t("versionLabel")} ${state.status.version}`);
     renderHeaderURL();
     els.settings.classList.toggle("hidden", !state.status.webAuthenticated);
     els.settingsMenu.classList.add("hidden");
     if (state.status.webLoginRequired && !state.status.webAuthenticated) return renderLogin();
     if (!state.status.oauthClientExists) return renderMissingClient();
     if (!state.status.authenticated) return renderAuth();
-    if (!state.status.vault.vaultRootId) return renderVaultPicker([{ id: "root", name: "マイドライブ" }]);
+    if (!state.status.vault.vaultRootId) return renderVaultPicker([{ id: "root", name: isEnglish() ? "My Drive" : "マイドライブ" }]);
     state.path = [{ id: state.status.vault.vaultRootId, name: state.status.vault.vaultRootName }];
     await renderExplorer();
   } catch (err) {
@@ -179,14 +334,14 @@ async function boot() {
 
 function renderLogin() {
   showSetupMode();
-  setStatus("Web UIへのログインが必要です");
+  setStatus(t("loginRequired"));
   const lan = (state.status.lanUrls || []).map(url => `<code>${escapeHTML(url)}</code>`).join("");
   els.content.innerHTML = `<section class="setup">
     <h1>Web UI Login</h1>
-    <p>ログインパスワードは実行端末の次のファイルに保存されています。</p>
+    <p>${escapeHTML(t("loginDescription"))}</p>
     <code>${escapeHTML(state.status.webPasswordFile)}</code>
-    <p>ローカルネットワーク内の別端末からは、必要に応じて次のURLを開いてください。</p>
-    ${lan || "<p>LAN用URLを検出できませんでした。</p>"}
+    <p>${escapeHTML(t("loginLAN"))}</p>
+    ${lan || `<p>${escapeHTML(t("noLAN"))}</p>`}
     <form id="loginForm" class="loginform">
       <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Password" autofocus>
       <button class="primary" type="submit">Login</button>
@@ -202,7 +357,7 @@ function renderLogin() {
 
 function renderMissingClient() {
   showSetupMode();
-  setStatus("OAuthクライアントJSONを配置してください");
+  setStatus(t("oauthClientMissing"));
   els.content.innerHTML = `<section class="setup">
     ${state.status.setupHtml}
     <button class="primary" id="reloadBtn" type="button">Reload</button>
@@ -212,7 +367,7 @@ function renderMissingClient() {
 
 function renderAuth(message = "") {
   showSetupMode();
-  setStatus(message || "OAuth認証が必要です");
+  setStatus(message || t("oauthRequired"));
   const reason = message ? `<p class="authreason">${escapeHTML(message)}</p>` : "";
   els.content.innerHTML = `<section class="setup">
     <h1>OAuth</h1>
@@ -223,18 +378,18 @@ function renderAuth(message = "") {
   document.getElementById("authBtn").addEventListener("click", async () => {
     const result = await api("/api/auth/start", { method: "POST" });
     const link = document.getElementById("authLink");
-    link.innerHTML = `<p><a href="${escapeAttr(result.url)}" target="_blank" rel="noreferrer">認証ページを開く</a></p>
-      <p>別端末で認証して <code>127.0.0.1</code> のエラー画面になった場合は、アドレスバーのURLをここに貼り付けてください。</p>
+    link.innerHTML = `<p><a href="${escapeAttr(result.url)}" target="_blank" rel="noreferrer">${escapeHTML(t("authOpen"))}</a></p>
+      <p>${escapeHTML(t("authPasteHelp")).replace("127.0.0.1", "<code>127.0.0.1</code>")}</p>
       <form id="callbackForm" class="callbackform">
         <input id="callbackUrlInput" type="url" inputmode="url" placeholder="http://127.0.0.1:.../oauth2callback?state=...&code=...">
-        <button class="primary" type="submit">認証を完了</button>
+        <button class="primary" type="submit">${escapeHTML(t("authComplete"))}</button>
       </form>`;
-    setStatus("認証ページを開いてください");
+    setStatus(t("authOpenStatus"));
     document.getElementById("callbackForm").addEventListener("submit", async event => {
       event.preventDefault();
       const callbackUrl = document.getElementById("callbackUrlInput").value;
       await api("/api/auth/complete", { method: "POST", body: JSON.stringify({ callbackUrl }) });
-      setStatus("OAuth認証が完了しました");
+      setStatus(t("authDone"));
       await boot();
     });
     const timer = setInterval(async () => {
@@ -249,11 +404,11 @@ function renderAuth(message = "") {
 
 async function renderVaultPicker(path) {
   showExplorerMode();
-  setStatus(`vault root選択: ${path[path.length - 1].name}`);
+  setStatus(t("vaultSelecting", path[path.length - 1].name));
   const folders = await api(`/api/vault/folders?parent=${encodeURIComponent(path[path.length - 1].id)}`);
   const rows = [];
-  rows.push(`<button class="row primary" data-action="select">このフォルダをvaultに設定</button>`);
-  if (path.length > 1) rows.push(`<button class="row" data-action="parent">親フォルダへ戻る</button>`);
+  rows.push(`<button class="row primary" data-action="select">${escapeHTML(t("vaultSelectCurrent"))}</button>`);
+  if (path.length > 1) rows.push(`<button class="row" data-action="parent">${escapeHTML(t("parentFolder"))}</button>`);
   for (const folder of folders) {
     rows.push(`<button class="row" data-action="folder" data-id="${escapeAttr(folder.id)}" data-name="${escapeAttr(folder.name)}">📁 ${escapeHTML(folder.name)}</button>`);
   }
@@ -279,18 +434,19 @@ async function renderVaultPicker(path) {
 async function renderExplorer(message = "") {
   showExplorerMode();
   const current = state.path[state.path.length - 1];
-  const folderLabel = state.path.length === 1 ? `${current.name}（ルートフォルダ）` : current.name;
-  setStatus(message || `現在のフォルダ: ${folderLabel}`);
+  const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
+  setStatus(message || t("currentFolder", folderLabel));
   const parent = state.path.length > 1 ? "1" : "0";
   const entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
   state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
   const leadingSpacer = state.path.length === 1 ? `<div class="row-spacer" aria-hidden="true"></div>` : "";
   const rows = entries.map((entry, i) => {
-    const compactLabel = compactExplorerLabel(entry);
+    const label = explorerLabel(entry, false);
+    const compactLabel = explorerLabel(entry, true);
     const icon = explorerIcon(entry.kind);
-    return `<button class="row row-${escapeAttr(entry.kind)}" data-index="${i}" title="${escapeAttr(entry.name)}">
+    return `<button class="row row-${escapeAttr(entry.kind)}" data-index="${i}" title="${escapeAttr(label)}">
       ${icon ? `<span class="rowicon" aria-hidden="true">${escapeHTML(icon)}</span>` : ""}
-      <span class="rowlabel rowlabel-full">${escapeHTML(entry.name)}</span>
+      <span class="rowlabel rowlabel-full">${escapeHTML(label)}</span>
       <span class="rowlabel rowlabel-compact">${escapeHTML(compactLabel)}</span>
     </button>`;
   });
@@ -307,17 +463,17 @@ async function renderExplorer(message = "") {
           state.path.push({ id: entry.file.id, name: entry.file.name });
           await renderExplorer();
         } else if (entry.kind === "new-folder") {
-          const name = prompt("フォルダ名を入力してください");
+          const name = prompt(t("promptFolderName"));
           if (!name) return;
           const result = await api("/api/folder", {
             method: "POST",
             body: JSON.stringify({ parentId: current.id, name })
           });
-          await renderExplorer(`フォルダを作成しました: ${result.name}`);
+          await renderExplorer(t("folderCreated", result.name));
         } else if (entry.kind === "new-md") {
           renderEditor({ name: "untitled.md", content: "", snapshot: null, parentId: current.id, isNew: true });
         } else if (entry.kind === "md") {
-          setStatus(`${entry.file.name}を読み込んでいます`);
+          setStatus(t("loadingFile", entry.file.name));
           const file = await api(`/api/file?id=${encodeURIComponent(entry.file.id)}&parent=${encodeURIComponent(current.id)}`);
           renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId: current.id, isNew: false });
         }
@@ -345,9 +501,9 @@ async function renderExplorer(message = "") {
           const result = await api("/api/draft/save", { method: "POST", body: JSON.stringify({ id: draft.id }) });
           await renderExplorer(saveStatus(result, !draft.snapshot));
         } else if (action === "discard") {
-          if (!confirm("変更を破棄しますか？")) return;
+          if (!confirm(t("discardConfirm"))) return;
           await api(`/api/draft?id=${encodeURIComponent(draft.id)}`, { method: "DELETE" });
-          await renderExplorer(`${displayMarkdownName(draft.name)}の変更を破棄しました`);
+          await renderExplorer(t("draftDiscarded", displayMarkdownName(draft.name)));
         }
       });
     });
@@ -366,8 +522,8 @@ function renderEditor(doc) {
   pane.className = "editor";
   pane.innerHTML = `<div class="editorbar">
     <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
-    <button class="primary" id="saveBtn" type="button">保存</button>
-    <button id="discardBtn" type="button">戻る</button>
+    <button class="primary" id="saveBtn" type="button">${escapeHTML(t("save"))}</button>
+    <button id="discardBtn" type="button">${escapeHTML(t("back"))}</button>
   </div>
   <div class="editorbody">
     <div id="text" class="code-editor"></div>
@@ -405,13 +561,13 @@ function mountCodeEditor(content) {
   const host = document.getElementById("text");
   if (!host) return;
   if (!globalThis.VaultEditEditor || typeof globalThis.VaultEditEditor.createEditor !== "function") {
-    host.textContent = "エディタを読み込めませんでした。ページを再読み込みしてください。";
+    host.textContent = t("editorLoadError");
     return;
   }
   state.codeEditor = globalThis.VaultEditEditor.createEditor({
     parent: host,
     doc: content,
-    placeholderText: "ここに内容を入力",
+    placeholderText: t("editorPlaceholder"),
     onChange: scheduleDraftSave
   });
 }
@@ -479,7 +635,7 @@ function showUnsavedExitDialog(action) {
     };
 
     const proceed = async mode => {
-      setUnsavedExitBusy(dialog, true, mode === "save" ? "保存しています..." : "終了しています...");
+      setUnsavedExitBusy(dialog, true, mode === "save" ? t("saving") : t("exiting"));
       try {
         if (mode === "save") {
           await saveEditor({ refresh: false });
@@ -545,12 +701,12 @@ function ensureUnsavedExitDialog() {
   dialog.className = "modal hidden";
   dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true"></div>
   <section class="modalpanel" role="dialog" aria-modal="true" aria-labelledby="unsavedExitTitle">
-    <h2 id="unsavedExitTitle">未保存の変更があります</h2>
+    <h2 id="unsavedExitTitle">${escapeHTML(t("unsavedTitle"))}</h2>
     <div class="modalstatus" data-unsaved-status></div>
     <div class="modalactions">
-      <button class="primary" type="button" data-unsaved-action="save">保存して終了</button>
-      <button class="danger" type="button" data-unsaved-action="discard">保存せず終了</button>
-      <button type="button" data-unsaved-action="cancel">キャンセル</button>
+      <button class="primary" type="button" data-unsaved-action="save">${escapeHTML(t("saveAndExit"))}</button>
+      <button class="danger" type="button" data-unsaved-action="discard">${escapeHTML(t("discardAndExit"))}</button>
+      <button type="button" data-unsaved-action="cancel">${escapeHTML(t("cancel"))}</button>
     </div>
   </section>`;
   document.body.appendChild(dialog);
@@ -590,7 +746,7 @@ async function saveEditor(options = {}) {
   const name = document.getElementById("fileName").value;
   const content = getEditorContent();
   const wasNew = !editor.snapshot;
-  setStatus(`${displayMarkdownName(name)}を保存しています`);
+  setStatus(t("savingFile", displayMarkdownName(name)));
   const result = await api("/api/save", {
     method: "POST",
     body: JSON.stringify({
@@ -611,19 +767,26 @@ function updateEditorStatus() {
   const input = document.getElementById("fileName");
   if (!input || !state.editor) return;
   const name = displayMarkdownName(input.value);
-  setStatus(state.editor.snapshot ? `${name}を編集中` : `${name}を新規作成中`);
+  setStatus(state.editor.snapshot ? t("editing", name) : t("creating", name));
 }
 
 function displayMarkdownName(name) {
   const trimmed = String(name || "").trim();
-  if (!trimmed) return "無題.md";
+  if (!trimmed) return t("untitled");
   return /\.md$/i.test(trimmed) ? trimmed : `${trimmed}.md`;
 }
 
-function compactExplorerLabel(entry) {
-  if (entry.kind === "parent") return "←up";
-  if (entry.kind === "new-folder") return "new subfolder";
-  if (entry.kind === "new-md") return "new md";
+function explorerLabel(entry, compact) {
+  if (isEnglish()) {
+    if (entry.kind === "parent") return t("upCompact");
+    if (entry.kind === "new-folder") return t("newFolderCompact");
+    if (entry.kind === "new-md") return t("newMDCompact");
+    return entry.name;
+  }
+  if (!compact) return entry.name;
+  if (entry.kind === "parent") return t("upCompact");
+  if (entry.kind === "new-folder") return t("newFolderCompact");
+  if (entry.kind === "new-md") return t("newMDCompact");
   return entry.name;
 }
 
@@ -636,16 +799,16 @@ function explorerIcon(kind) {
 
 function discardStatus() {
   const name = displayMarkdownName(document.getElementById("fileName")?.value || state.editor?.name || "");
-  return `${name}の変更を破棄しました`;
+  return t("discarded", name);
 }
 
 function saveStatus(result, wasNew) {
   if (result.conflict) {
     return wasNew
-      ? `同名ファイルがあるため ${result.name} として新規作成しました`
-      : `競合を検知したため ${result.name} として別名保存しました`;
+      ? t("duplicateCreated", result.name)
+      : t("conflictSaved", result.name);
   }
-  return wasNew || result.created ? `${result.name}を新規作成しました` : `${result.name}を保存しました`;
+  return wasNew || result.created ? t("created", result.name) : t("saved", result.name);
 }
 
 function updateEditorMetrics() {
@@ -727,18 +890,18 @@ function renderDraftWarning() {
   const hasChanged = state.drafts.some(draft => draft.snapshot);
   const hasNew = state.drafts.some(draft => !draft.snapshot);
   const title = hasChanged && hasNew
-    ? "未保存の変更と未保存の新規作成があります"
+    ? t("draftBoth")
     : hasNew
-      ? "未保存の新規作成があります"
-      : "未保存の変更があります";
+      ? t("draftNew")
+      : t("draftChanged");
   const items = state.drafts.map(draft => `<div class="draftitem">
     <div>
       <strong>${escapeHTML(displayMarkdownName(draft.name))}</strong>
     </div>
     <div class="draftactions">
-      <button type="button" data-draft-action="open" data-id="${escapeAttr(draft.id)}">開く</button>
-      <button class="primary" type="button" data-draft-action="save" data-id="${escapeAttr(draft.id)}">保存</button>
-      <button type="button" data-draft-action="discard" data-id="${escapeAttr(draft.id)}">破棄</button>
+      <button type="button" data-draft-action="open" data-id="${escapeAttr(draft.id)}">${escapeHTML(t("open"))}</button>
+      <button class="primary" type="button" data-draft-action="save" data-id="${escapeAttr(draft.id)}">${escapeHTML(t("save"))}</button>
+      <button type="button" data-draft-action="discard" data-id="${escapeAttr(draft.id)}">${escapeHTML(t("discard"))}</button>
     </div>
   </div>`).join("");
   return `<div class="draftbox">
@@ -824,6 +987,91 @@ function renderHeaderURL() {
   els.urlLine.innerHTML = `LAN: <a href="${safeURL}">${escapeHTML(lan[0])}</a>`;
 }
 
+function currentLanguage() {
+  return languageChoices.has(state.status?.language) ? state.status.language : defaultLanguage;
+}
+
+function isEnglish() {
+  return currentLanguage() === "en";
+}
+
+function t(key, ...args) {
+  const value = (text[currentLanguage()] || text[defaultLanguage])[key] ?? text[defaultLanguage][key] ?? key;
+  return typeof value === "function" ? value(...args) : value;
+}
+
+function applyLanguageFromStatus() {
+  if (!languageChoices.has(state.status?.language)) {
+    state.status = { ...(state.status || {}), language: defaultLanguage };
+  }
+  applyStaticLanguage();
+}
+
+function applyStaticLanguage() {
+  document.documentElement.lang = currentLanguage();
+  els.version.setAttribute("aria-label", `${t("versionLabel")} ${state.status?.version || ""}`.trim());
+  els.version.setAttribute("title", t("versionLabel"));
+  els.settings.setAttribute("aria-label", t("settings"));
+  els.settings.setAttribute("title", t("settings"));
+  if (els.fontLabel) els.fontLabel.textContent = t("font");
+  const gothic = document.querySelector('[data-font-choice="gothic"]');
+  const mincho = document.querySelector('[data-font-choice="mincho"]');
+  if (gothic) gothic.textContent = t("gothic");
+  if (mincho) mincho.textContent = t("mincho");
+  els.theme.textContent = t("theme");
+  els.logout.textContent = t("logout");
+  els.resetOAuth.textContent = t("resetOAuth");
+  els.resetVault.textContent = t("resetVault");
+  els.languageButtons.forEach(button => {
+    const selected = button.dataset.languageChoice === currentLanguage();
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
+  updateEditorButtons();
+  updateOpenDialogsLanguage();
+}
+
+function updateEditorButtons() {
+  const save = document.getElementById("saveBtn");
+  const discard = document.getElementById("discardBtn");
+  if (save) save.textContent = t("save");
+  if (discard) discard.textContent = t("back");
+}
+
+function updateOpenDialogsLanguage() {
+  const unsaved = document.getElementById("unsavedExitDialog");
+  if (unsaved) unsaved.remove();
+  const version = document.getElementById("versionDialog");
+  if (version) version.remove();
+  const theme = document.getElementById("themeDialog");
+  if (theme) theme.remove();
+}
+
+async function selectLanguage(language) {
+  const next = languageChoices.has(language) ? language : defaultLanguage;
+  if (state.languageSaving || next === currentLanguage()) return;
+  state.languageSaving = true;
+  try {
+    const result = await api("/api/language", { method: "POST", body: JSON.stringify({ id: next }) });
+    state.status = {
+      ...(state.status || {}),
+      language: result.language,
+      languages: Array.isArray(result.languages) ? result.languages : state.status?.languages
+    };
+    applyStaticLanguage();
+    setStatus(t("languageChanged"));
+    if (state.editor) {
+      updateEditorStatus();
+    } else {
+      await boot();
+    }
+  } catch (err) {
+    setStatus(err.message);
+  } finally {
+    state.languageSaving = false;
+  }
+}
+
 function showVersionDialog() {
   const dialog = ensureVersionDialog();
   renderVersionChanges(dialog);
@@ -841,8 +1089,8 @@ function ensureVersionDialog() {
   dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-version-close></div>
   <section class="modalpanel versionpanel" role="dialog" aria-modal="true" aria-labelledby="versionTitle">
     <div class="versionhead">
-      <h2 id="versionTitle">変更履歴</h2>
-      <button class="iconbtn" type="button" aria-label="閉じる" title="閉じる" data-version-close>×</button>
+      <h2 id="versionTitle">${escapeHTML(t("versionTitle"))}</h2>
+      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-version-close>×</button>
     </div>
     <div class="changeloglist" data-version-list></div>
   </section>`;
@@ -863,7 +1111,7 @@ function renderVersionChanges(dialog) {
   const notes = Array.isArray(state.status?.changelog) ? state.status.changelog : [];
   const list = dialog.querySelector("[data-version-list]");
   if (!notes.length) {
-    list.innerHTML = `<p class="modalstatus">変更履歴を読み込めませんでした。</p>`;
+    list.innerHTML = `<p class="modalstatus">${escapeHTML(t("changelogMissing"))}</p>`;
     return;
   }
   list.innerHTML = notes.map(note => {
@@ -1007,7 +1255,7 @@ function applyTheme(theme) {
 function showThemeDialog() {
   const available = themes();
   if (!available.length) {
-    setStatus("テーマ一覧を読み込めませんでした");
+    setStatus(t("themeMissing"));
     return;
   }
   const dialog = ensureThemeDialog();
@@ -1026,8 +1274,8 @@ function ensureThemeDialog() {
   dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-theme-close></div>
   <section class="modalpanel themepanel" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
     <div class="themehead">
-      <h2 id="themeTitle">テーマ選択</h2>
-      <button class="iconbtn" type="button" aria-label="閉じる" title="閉じる" data-theme-close>×</button>
+      <h2 id="themeTitle">${escapeHTML(t("themeTitle"))}</h2>
+      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-theme-close>×</button>
     </div>
     <div class="themelist" data-theme-list></div>
     <div class="modalstatus" data-theme-status></div>
@@ -1091,7 +1339,7 @@ async function selectTheme(themeID) {
   applyTheme(next);
   const dialog = ensureThemeDialog();
   renderThemeChoices(dialog);
-  setThemeDialogBusy(dialog, true, "保存しています...");
+  setThemeDialogBusy(dialog, true, t("themeSaving"));
   let finalMessage = "";
   try {
     const result = await api("/api/theme", { method: "POST", body: JSON.stringify({ id: next.id }) });
@@ -1099,9 +1347,9 @@ async function selectTheme(themeID) {
     if (Array.isArray(result.themes)) state.status.themes = result.themes;
     applyThemeFromStatus();
     renderThemeChoices(dialog);
-    finalMessage = `保存しました: ${currentTheme()?.name || result.themeId}`;
+    finalMessage = t("themeSaved", currentTheme()?.name || result.themeId);
     dialog.querySelector("[data-theme-status]").textContent = finalMessage;
-    setStatus(`テーマを変更しました: ${currentTheme()?.name || result.themeId}`);
+    setStatus(t("themeChanged", currentTheme()?.name || result.themeId));
   } catch (err) {
     state.status.themeId = previousID;
     applyThemeFromStatus();

@@ -43,7 +43,10 @@ func TestWebSettingsLoadSave(t *testing.T) {
 	if settings.ThemeID != "" {
 		t.Fatalf("ThemeID=%q", settings.ThemeID)
 	}
-	if err := paths.SaveWebSettings(WebSettings{ThemeID: "dracula"}); err != nil {
+	if settings.Language != "" {
+		t.Fatalf("Language=%q", settings.Language)
+	}
+	if err := paths.SaveWebSettings(WebSettings{ThemeID: "dracula", Language: "en"}); err != nil {
 		t.Fatalf("SaveWebSettings returned error: %v", err)
 	}
 	if _, err := os.Stat(paths.WebSettingsFile); err != nil {
@@ -55,5 +58,8 @@ func TestWebSettingsLoadSave(t *testing.T) {
 	}
 	if settings.ThemeID != "dracula" {
 		t.Fatalf("ThemeID=%q", settings.ThemeID)
+	}
+	if settings.Language != "en" {
+		t.Fatalf("Language=%q", settings.Language)
 	}
 }

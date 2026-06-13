@@ -9,9 +9,10 @@ import (
 	"vaultedit/internal/config"
 	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
+	"vaultedit/internal/i18n"
 )
 
-const Version = "0.3.1"
+const Version = "0.4.0"
 
 type App struct {
 	Paths  config.Paths
@@ -63,6 +64,23 @@ func (a *App) Config() (config.AppConfig, error) {
 
 func (a *App) WebSettings() (config.WebSettings, error) {
 	return a.Paths.LoadWebSettings()
+}
+
+func (a *App) Language() (string, error) {
+	settings, err := a.WebSettings()
+	if err != nil {
+		return "", err
+	}
+	return i18n.ValidLanguage(settings.Language), nil
+}
+
+func (a *App) SaveLanguage(language string) error {
+	settings, err := a.WebSettings()
+	if err != nil {
+		return err
+	}
+	settings.Language = i18n.ValidLanguage(language)
+	return a.SaveWebSettings(settings)
 }
 
 func (a *App) SaveVaultRoot(id, name string) error {

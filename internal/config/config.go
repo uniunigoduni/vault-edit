@@ -47,7 +47,8 @@ type WebPort struct {
 }
 
 type WebSettings struct {
-	ThemeID string `json:"themeId"`
+	ThemeID  string `json:"themeId"`
+	Language string `json:"language,omitempty"`
 }
 
 func ResolvePaths() (Paths, error) {
