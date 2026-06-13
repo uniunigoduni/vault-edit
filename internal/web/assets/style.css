@@ -147,6 +147,7 @@ button:disabled {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   border-right: 1px solid var(--line);
+  container-type: inline-size;
 }
 
 .sidebarresize {
@@ -321,11 +322,28 @@ body.resizing-sidebar {
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-width: 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
   text-align: left;
+  overflow: hidden;
+}
+
+.rowicon {
+  flex: 0 0 auto;
+}
+
+.rowlabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.rowlabel-compact {
+  display: none;
 }
 
 .row:hover,
@@ -336,6 +354,48 @@ body.resizing-sidebar {
 .row-spacer {
   min-height: 40px;
   border-bottom: 1px solid var(--line);
+}
+
+@container (max-width: 280px) {
+  .topbar {
+    min-height: 46px;
+    padding-block: 8px;
+  }
+
+  .brandblock {
+    gap: 0;
+  }
+
+  .urlline {
+    display: none;
+  }
+
+  .status {
+    min-height: 32px;
+    overflow: hidden;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .rowlabel-full {
+    display: inline;
+  }
+
+  .row-parent .rowlabel-full,
+  .row-new-folder .rowlabel-full,
+  .row-new-md .rowlabel-full {
+    display: none;
+  }
+
+  .row-parent .rowlabel-compact,
+  .row-new-folder .rowlabel-compact,
+  .row-new-md .rowlabel-compact {
+    display: inline;
+  }
+
+  .row-md .rowicon {
+    display: none;
+  }
 }
 
 .draftbox {
