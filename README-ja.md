@@ -40,6 +40,7 @@ Explorer でフォルダを開くたびに、そのフォルダの内容を Goog
 - `oauth_client.json`: Google Cloud からダウンロードした OAuth client JSON
 - `token.json`: OAuth の refresh token
 - `config.json`: 選択した vault root
+- `web_settings.json`: 選択したテーマなどの Web UI 設定
 - `web_password.txt`: Web UI ログインパスワード
 - `web_port.json`: 起動中の Web UI URL 情報
 - `auth_url.txt`: OAuth 認証用 URL
@@ -174,6 +175,8 @@ Web UI では次の操作ができます。
 - Markdown ファイル編集
 - 保存
 - 破棄
+- 20種類の内蔵テーマから選ぶテーマ変更（サーバー保存）
+- デスクトップ幅での左 Explorer カラム幅調整
 - OAuth 認証と vault 設定のリセット
 - ログアウト
 

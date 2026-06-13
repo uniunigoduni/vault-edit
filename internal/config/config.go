@@ -14,6 +14,7 @@ const (
 	TokenFileName       = "token.json"
 	OAuthClientFileName = "oauth_client.json"
 	WebPortFileName     = "web_port.json"
+	WebSettingsFileName = "web_settings.json"
 	WebPasswordFileName = "web_password.txt"
 	AuthURLFileName     = "auth_url.txt"
 	DraftsFileName      = "drafts.json"
@@ -27,6 +28,7 @@ type Paths struct {
 	TokenFile       string
 	OAuthClientFile string
 	WebPortFile     string
+	WebSettingsFile string
 	WebPasswordFile string
 	AuthURLFile     string
 	DraftsFile      string
@@ -42,6 +44,10 @@ type WebPort struct {
 	LANURLs      []string `json:"lanUrls"`
 	Port         int      `json:"port"`
 	PasswordFile string   `json:"passwordFile"`
+}
+
+type WebSettings struct {
+	ThemeID string `json:"themeId"`
 }
 
 func ResolvePaths() (Paths, error) {
@@ -67,6 +73,7 @@ func PathsFromExecutable(exe string) Paths {
 		TokenFile:       filepath.Join(dataDir, TokenFileName),
 		OAuthClientFile: filepath.Join(dataDir, OAuthClientFileName),
 		WebPortFile:     filepath.Join(dataDir, WebPortFileName),
+		WebSettingsFile: filepath.Join(dataDir, WebSettingsFileName),
 		WebPasswordFile: filepath.Join(dataDir, WebPasswordFileName),
 		AuthURLFile:     filepath.Join(dataDir, AuthURLFileName),
 		DraftsFile:      filepath.Join(dataDir, DraftsFileName),
@@ -116,6 +123,25 @@ func (p Paths) SaveConfig(cfg AppConfig) error {
 
 func (p Paths) SaveWebPort(port WebPort) error {
 	return writeJSON(p.WebPortFile, port)
+}
+
+func (p Paths) LoadWebSettings() (WebSettings, error) {
+	b, err := os.ReadFile(p.WebSettingsFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return WebSettings{}, nil
+	}
+	if err != nil {
+		return WebSettings{}, err
+	}
+	var settings WebSettings
+	if err := json.Unmarshal(b, &settings); err != nil {
+		return WebSettings{}, err
+	}
+	return settings, nil
+}
+
+func (p Paths) SaveWebSettings(settings WebSettings) error {
+	return writeJSON(p.WebSettingsFile, settings)
 }
 
 func (p Paths) ResetAuth() error {

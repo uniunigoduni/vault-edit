@@ -3,12 +3,25 @@
   --bg: #111318;
   --panel: #1b1f27;
   --panel-2: #242a34;
+  --surface: #0f1218;
   --text: #eef2f8;
   --muted: #aab3c2;
   --line: #323947;
   --accent: #43d18f;
   --accent-2: #5ab0ff;
   --danger: #ff6f7d;
+  --accent-text: #08110d;
+  --accent-soft: rgba(67, 209, 143, 0.16);
+  --active-bg: rgba(90, 176, 255, 0.14);
+  --progress-track: rgba(67, 209, 143, 0.14);
+  --progress-glow: rgba(67, 209, 143, 0.72);
+  --selection: rgba(90, 176, 255, 0.34);
+  --placeholder: rgba(238, 242, 248, 0.36);
+  --danger-bg: rgba(255, 111, 125, 0.08);
+  --danger-line: rgba(255, 111, 125, 0.55);
+  --danger-item-line: rgba(255, 111, 125, 0.24);
+  --shadow: rgba(0, 0, 0, 0.36);
+  --backdrop: rgba(0, 0, 0, 0.46);
   --font-gothic: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
   --font-mincho: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
   --editor-font-gothic: ui-monospace, "SFMono-Regular", Consolas, "Noto Sans Mono CJK JP", "Yu Gothic", "Meiryo", monospace;
@@ -48,7 +61,7 @@ body.font-mincho {
   pointer-events: none;
   opacity: 0;
   overflow: hidden;
-  background: rgba(67, 209, 143, 0.14);
+  background: var(--progress-track);
   transition: opacity 120ms ease;
 }
 
@@ -57,7 +70,7 @@ body.font-mincho {
   position: absolute;
   inset: 0 auto 0 0;
   width: 38%;
-  background: linear-gradient(90deg, transparent, rgba(67, 209, 143, 0.72), transparent);
+  background: linear-gradient(90deg, transparent, var(--progress-glow), transparent);
   transform: translateX(-100%);
 }
 
@@ -96,7 +109,7 @@ button {
 
 button.primary {
   background: var(--accent);
-  color: #08110d;
+  color: var(--accent-text);
   border-color: var(--accent);
   font-weight: 700;
 }
@@ -121,7 +134,7 @@ button:disabled {
   height: 100vh;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+  grid-template-columns: minmax(240px, var(--sidebar-width, 360px)) 8px minmax(0, 1fr);
 }
 
 .explorercol {
@@ -132,6 +145,40 @@ button:disabled {
   border-right: 1px solid var(--line);
 }
 
+.sidebarresize {
+  position: relative;
+  min-width: 8px;
+  background: var(--bg);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebarresize::before {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  background: var(--line);
+  opacity: 0.72;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.sidebarresize:hover::before,
+.sidebarresize:focus-visible::before,
+body.resizing-sidebar .sidebarresize::before {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.sidebarresize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .topbar {
   min-height: 64px;
   display: flex;
@@ -140,7 +187,7 @@ button:disabled {
   gap: 12px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
-  background: #151922;
+  background: var(--panel);
 }
 
 .topactions {
@@ -167,7 +214,7 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 12px 30px var(--shadow);
 }
 
 .settingsmenu button {
@@ -207,7 +254,7 @@ button:disabled {
 
 .settingsmenu .fonttoggle button.active {
   border-color: var(--accent);
-  background: rgba(67, 209, 143, 0.16);
+  background: var(--accent-soft);
   color: var(--accent);
   font-weight: 700;
 }
@@ -281,7 +328,7 @@ button:disabled {
 
 .row:hover,
 .row.active {
-  background: var(--panel-2);
+  background: var(--active-bg);
 }
 
 .row-spacer {
@@ -292,9 +339,9 @@ button:disabled {
 .draftbox {
   margin: 16px 12px 12px;
   padding: 12px;
-  border: 1px solid rgba(255, 111, 125, 0.55);
+  border: 1px solid var(--danger-line);
   border-radius: 6px;
-  background: rgba(255, 111, 125, 0.08);
+  background: var(--danger-bg);
 }
 
 .draftbox h2 {
@@ -307,7 +354,7 @@ button:disabled {
   display: grid;
   gap: 8px;
   padding: 10px 0;
-  border-top: 1px solid rgba(255, 111, 125, 0.24);
+  border-top: 1px solid var(--danger-item-line);
 }
 
 .draftitem strong {
@@ -343,7 +390,7 @@ button:disabled {
   min-width: 180px;
   max-width: 420px;
   width: 34vw;
-  background: #0f1218;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -353,7 +400,7 @@ button:disabled {
 .editorbody {
   position: relative;
   min-height: 0;
-  background: #0f1218;
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -399,12 +446,12 @@ textarea {
 }
 
 textarea::selection {
-  background: rgba(90, 176, 255, 0.34);
+  background: var(--selection);
   color: transparent;
 }
 
 textarea::placeholder {
-  color: rgba(238, 242, 248, 0.36);
+  color: var(--placeholder);
   font-style: italic;
 }
 
@@ -421,7 +468,7 @@ body.setup-mode .contentpane {
   display: block;
   margin: 12px 0;
   padding: 12px;
-  background: #0f1218;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
   color: var(--accent-2);
@@ -444,7 +491,7 @@ body.setup-mode .contentpane {
 .callbackform input {
   min-height: 34px;
   width: min(340px, 60vw);
-  background: #0f1218;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -488,7 +535,7 @@ body.setup-mode .contentpane {
 .modalbackdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.46);
+  background: var(--backdrop);
 }
 
 .modalpanel {
@@ -498,7 +545,7 @@ body.setup-mode .contentpane {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 18px 48px var(--shadow);
 }
 
 .modalpanel h2 {
@@ -529,6 +576,140 @@ body.setup-mode .contentpane {
   width: 100%;
 }
 
+.themepanel {
+  width: min(760px, 100%);
+  max-height: min(720px, calc(100vh - 32px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.themehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.themehead h2 {
+  flex: 1;
+}
+
+.themelist {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow: auto;
+  padding: 1px;
+}
+
+.themeoption {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  text-align: left;
+}
+
+.themeoption:hover,
+.themeoption.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.themesample {
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--sample-text);
+  border-radius: 5px;
+  background: var(--sample-bg);
+  overflow: hidden;
+}
+
+.samplepanel {
+  width: 52px;
+  height: 34px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--sample-panel);
+}
+
+.sampleline {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sample-text);
+  opacity: 0.72;
+}
+
+.sampleline.strong {
+  width: 72%;
+  background: var(--sample-accent);
+  opacity: 1;
+}
+
+.sampledots {
+  display: grid;
+  grid-template-columns: repeat(3, 8px);
+  gap: 4px;
+}
+
+.sampledots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sample-accent-2);
+}
+
+.sampledots span:nth-child(2) {
+  background: var(--sample-accent);
+}
+
+.sampledots span:nth-child(3) {
+  background: var(--sample-text);
+}
+
+.themename {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.themename strong,
+.themename span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themename strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.themename span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.themecheck {
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
 .hidden {
   display: none;
 }
@@ -548,6 +729,10 @@ body.setup-mode .contentpane {
     display: block;
     height: 100vh;
     overflow: hidden;
+  }
+
+  .sidebarresize {
+    display: none;
   }
 
   .explorercol {
@@ -644,6 +829,16 @@ body.setup-mode .contentpane {
   .editorbar input {
     width: 100%;
     max-width: none;
+  }
+
+  .themepanel {
+    width: min(560px, 100%);
+    max-height: calc(100vh - 24px);
+    padding: 14px;
+  }
+
+  .themelist {
+    grid-template-columns: 1fr;
   }
 
   textarea {

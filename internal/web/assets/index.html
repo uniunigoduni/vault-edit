@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=oauth-reauth">
+  <link rel="stylesheet" href="/style.css?v=resizable-sidebar">
 </head>
 <body>
   <div id="progressBar" class="progressbar" aria-hidden="true"></div>
@@ -33,6 +33,7 @@
                 <button type="button" data-font-choice="mincho" aria-pressed="false">明朝</button>
               </div>
             </div>
+            <button id="themeBtn" type="button">テーマ選択</button>
             <button id="logoutBtn" type="button">ログアウト</button>
             <button id="resetOAuthBtn" type="button">OAuthをリセット</button>
             <button id="resetVaultBtn" type="button">ルートフォルダをリセット</button>
@@ -42,8 +43,9 @@
       <section id="status" class="status"></section>
       <section id="listPane" class="list"></section>
     </aside>
+    <div id="sidebarResize" class="sidebarresize" role="separator" aria-orientation="vertical" aria-label="左カラムの幅を調整" tabindex="0"></div>
     <section id="content" class="contentpane"></section>
   </main>
-  <script src="/app.js?v=oauth-reauth"></script>
+  <script src="/app.js?v=resizable-sidebar"></script>
 </body>
 </html>

@@ -61,8 +61,16 @@ func (a *App) Config() (config.AppConfig, error) {
 	return a.Paths.LoadConfig()
 }
 
+func (a *App) WebSettings() (config.WebSettings, error) {
+	return a.Paths.LoadWebSettings()
+}
+
 func (a *App) SaveVaultRoot(id, name string) error {
 	return a.Paths.SaveConfig(config.AppConfig{VaultRootID: id, VaultRootName: name})
+}
+
+func (a *App) SaveWebSettings(settings config.WebSettings) error {
+	return a.Paths.SaveWebSettings(settings)
 }
 
 func (a *App) ResetAuth() error {
