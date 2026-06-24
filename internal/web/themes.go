@@ -373,6 +373,185 @@ var themeCatalog = []themeDefinition{
 			Accent: "#9dbb72", Accent2: "#76a8bd", Danger: "#d97878",
 		},
 	},
+	// OKLCH fixed-lightness palette themes (see SKILL.md).
+	// Semantic role colors share one Lightness per mode (dark L=50-52%,
+	// light L=60%); identity comes from the low-chroma neutral hue tint.
+	// Accent=success H~150, Accent2=info H~215, Danger=error H~20-25.
+	{
+		ID:   "lumen-dark",
+		Name: "Lumen Dark",
+		Mode: "dark",
+		// neutral H250 (cool gray), role L=50%
+		Colors: themeColors{
+			BG: "#0e1217", Panel: "#181e23", Panel2: "#252c33", Surface: "#060a0e",
+			Text: "#e7ecf0", Muted: "#9fa5ac", Line: "#3c434b",
+			Accent: "#007834", Accent2: "#007494", Danger: "#ac3037",
+		},
+	},
+	{
+		ID:   "lumen-light",
+		Name: "Lumen Light",
+		Mode: "light",
+		// neutral H250 (cool gray), role L=60%
+		Colors: themeColors{
+			BG: "#f6f9fb", Panel: "#eff2f6", Panel2: "#e1e5ea", Surface: "#fcfeff",
+			Text: "#25292f", Muted: "#5e646a", Line: "#d4d8dd",
+			Accent: "#25984d", Accent2: "#0094b7", Danger: "#d24c49",
+		},
+	},
+	{
+		ID:   "verdant-lumen",
+		Name: "Verdant Lumen",
+		Mode: "dark",
+		// neutral H150 (green gray), role L=50%
+		Colors: themeColors{
+			BG: "#0f1610", Panel: "#1a211b", Panel2: "#283029", Surface: "#080d09",
+			Text: "#e3eae4", Muted: "#99a19a", Line: "#3e4840",
+			Accent: "#007840", Accent2: "#007296", Danger: "#ac2f3b",
+		},
+	},
+	{
+		ID:   "sandstone-lumen",
+		Name: "Sandstone Lumen",
+		Mode: "light",
+		// neutral H75 (warm sand), role L=60%
+		Colors: themeColors{
+			BG: "#faf4ec", Panel: "#f2eae0", Panel2: "#e6dcd0", Surface: "#fffdf8",
+			Text: "#332d24", Muted: "#70685c", Line: "#d9cfc3",
+			Accent: "#319751", Accent2: "#0093b4", Danger: "#d24c49",
+		},
+	},
+	{
+		ID:   "iris-lumen",
+		Name: "Iris Lumen",
+		Mode: "dark",
+		// neutral H300 (violet gray), role L=52%
+		Colors: themeColors{
+			BG: "#131018", Panel: "#1e1b24", Panel2: "#2d2934", Surface: "#0a080e",
+			Text: "#eceaf1", Muted: "#a6a3ac", Line: "#44404c",
+			Accent: "#007f35", Accent2: "#007b9e", Danger: "#b3363d",
+		},
+	},
+	{
+		ID:   "synthwave",
+		Name: "Synthwave '84",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1a132e", Panel: "#241a40", Panel2: "#322252", Surface: "#120c22",
+			Text: "#f5e6ff", Muted: "#a98fd0", Line: "#432f6b",
+			Accent: "#ff2e97", Accent2: "#36f9f6", Danger: "#fe4450",
+		},
+	},
+	{
+		ID:   "cyberpunk",
+		Name: "Cyberpunk",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#0a0a0f", Panel: "#12121c", Panel2: "#1d1d2b", Surface: "#050507",
+			Text: "#f0f0f5", Muted: "#9a9ab0", Line: "#2c2c40",
+			Accent: "#fcee0a", Accent2: "#00f0ff", Danger: "#ff003c",
+		},
+	},
+	{
+		ID:   "rose-pine",
+		Name: "Rosé Pine",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#191724", Panel: "#1f1d2e", Panel2: "#26233a", Surface: "#14121f",
+			Text: "#e0def4", Muted: "#908caa", Line: "#403d52",
+			Accent: "#ebbcba", Accent2: "#9ccfd8", Danger: "#eb6f92",
+		},
+	},
+	{
+		ID:   "kanagawa",
+		Name: "Kanagawa",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1f1f28", Panel: "#2a2a37", Panel2: "#363646", Surface: "#16161d",
+			Text: "#dcd7ba", Muted: "#727169", Line: "#54546d",
+			Accent: "#98bb6c", Accent2: "#7fb4ca", Danger: "#e46876",
+		},
+	},
+	{
+		ID:   "everforest-dark",
+		Name: "Everforest Dark",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#2d353b", Panel: "#343f44", Panel2: "#3d484d", Surface: "#232a2e",
+			Text: "#d3c6aa", Muted: "#859289", Line: "#475258",
+			Accent: "#a7c080", Accent2: "#7fbbb3", Danger: "#e67e80",
+		},
+	},
+	{
+		ID:   "iceberg-light",
+		Name: "Iceberg Light",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#e8e9ec", Panel: "#dcdfe7", Panel2: "#cad0de", Surface: "#f4f5f8",
+			Text: "#33374c", Muted: "#6b7089", Line: "#bcc0d0",
+			Accent: "#2d539e", Accent2: "#3f83a6", Danger: "#cc517a",
+		},
+	},
+	{
+		ID:   "lavender-light",
+		Name: "Lavender Light",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f6f3fb", Panel: "#efe9f7", Panel2: "#e4dbf0", Surface: "#fdfbff",
+			Text: "#312843", Muted: "#6f6388", Line: "#ddd2ec",
+			Accent: "#7c5cd6", Accent2: "#5b8bd0", Danger: "#c2557e",
+		},
+	},
+	{
+		ID:   "mint-cream",
+		Name: "Mint Cream",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f3faf6", Panel: "#e6f4ed", Panel2: "#d4ebe0", Surface: "#fbfffd",
+			Text: "#1f3a30", Muted: "#5a7a6e", Line: "#cae3d8",
+			Accent: "#14a37f", Accent2: "#2f8fb3", Danger: "#d76a5b",
+		},
+	},
+	{
+		ID:   "mocha-coffee",
+		Name: "Mocha Coffee",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1e1815", Panel: "#29211c", Panel2: "#382b23", Surface: "#150f0c",
+			Text: "#ece0d3", Muted: "#b09a88", Line: "#483830",
+			Accent: "#c08552", Accent2: "#a8b58c", Danger: "#d4705c",
+		},
+	},
+	{
+		ID:   "crimson-noir",
+		Name: "Crimson Noir",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#0c0a0b", Panel: "#161113", Panel2: "#241a1d", Surface: "#060405",
+			Text: "#f3eaec", Muted: "#a98f95", Line: "#3a2a2e",
+			Accent: "#e11d3c", Accent2: "#9aa6b2", Danger: "#ff5566",
+		},
+	},
+	{
+		ID:   "white-soft",
+		Name: "#FFFFFF Soft",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#ffffff", Panel: "#ffffff", Panel2: "#ffffff", Surface: "#ffffff",
+			Text: "#2b2b2b", Muted: "#707070", Line: "#d4d4d4",
+			Accent: "#2b2b2b", Accent2: "#2b2b2b", Danger: "#2b2b2b",
+		},
+	},
+	{
+		ID:   "black-soft",
+		Name: "#000000 Soft",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#000000", Panel: "#000000", Panel2: "#000000", Surface: "#000000",
+			Text: "#d6d6d6", Muted: "#8a8a8a", Line: "#3a3a3a",
+			Accent: "#d6d6d6", Accent2: "#d6d6d6", Danger: "#d6d6d6",
+		},
+	},
 }
 
 func allThemes() []themeDefinition {
