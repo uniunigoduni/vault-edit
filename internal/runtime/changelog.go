@@ -8,6 +8,16 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.6.0",
+		Date:    "2026-06-25",
+		Changes: []string{
+			"Web UI の内蔵テーマを50種類に増やしました。",
+			"OKLCH の固定明度パレットで設計したテーマ5種（Lumen Dark/Light, Verdant Lumen, Sandstone Lumen, Iris Lumen）を追加しました。",
+			"Synthwave '84・Cyberpunk・Rosé Pine・Kanagawa・Everforest Dark・Iceberg Light・Lavender Light・Mint Cream・Mocha Coffee・Crimson Noir を追加しました。",
+			"#FFFFFF と #000000 の、背景はそのままに線と文字を少し和らげた Soft 版を追加しました。",
+		},
+	},
+	{
 		Version: "0.5.0",
 		Date:    "2026-06-25",
 		Changes: []string{
