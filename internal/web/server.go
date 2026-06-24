@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -202,6 +203,25 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
 	mux.HandleFunc("/api/reset/oauth", a.requireLogin(a.resetOAuth))
 	mux.HandleFunc("/api/reset/vault", a.requireLogin(a.resetVault))
+	mux.HandleFunc("/api/system/cpu-temp", a.requireLogin(a.cpuTemp))
+}
+
+func (a *apiServer) cpuTemp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	data, err := os.ReadFile("/sys/class/thermal/thermal_zone0/temp")
+	if err != nil {
+		writeJSON(w, map[string]any{"available": false})
+		return
+	}
+	milli, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		writeJSON(w, map[string]any{"available": false})
+		return
+	}
+	writeJSON(w, map[string]any{"available": true, "celsius": milli / 1000})
 }
 
 func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
