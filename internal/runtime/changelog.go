@@ -8,6 +8,14 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.5.0",
+		Date:    "2026-06-25",
+		Changes: []string{
+			"変更履歴ウィンドウの左上に現在の CPU 温度を表示するようにしました。",
+			"温度はウィンドウを開いている間だけ1秒ごとに取得し、取得できない環境では表示を隠します。",
+		},
+	},
+	{
 		Version: "0.4.0",
 		Date:    "2026-06-13",
 		Changes: []string{

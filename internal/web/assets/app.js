@@ -82,6 +82,7 @@ const text = {
     open: "開く",
     discard: "破棄",
     versionTitle: "変更履歴",
+    cpuTemp: celsius => `CPU温度: ${celsius}度`,
     close: "閉じる",
     changelogMissing: "変更履歴を読み込めませんでした。",
     themeMissing: "テーマ一覧を読み込めませんでした",
@@ -152,6 +153,7 @@ const text = {
     open: "Open",
     discard: "Discard",
     versionTitle: "Changelog",
+    cpuTemp: celsius => `CPU temp: ${celsius}°C`,
     close: "Close",
     changelogMissing: "Could not load the changelog.",
     themeMissing: "Could not load themes",
@@ -1078,6 +1080,40 @@ function showVersionDialog() {
   dialog.classList.remove("hidden");
   document.body.classList.add("modal-open");
   dialog.querySelector("[data-version-close]")?.focus();
+  startCpuTempPolling();
+}
+
+let cpuTempTimer = null;
+
+function startCpuTempPolling() {
+  stopCpuTempPolling();
+  fetchCpuTemp();
+  cpuTempTimer = setInterval(fetchCpuTemp, 1000);
+}
+
+function stopCpuTempPolling() {
+  if (cpuTempTimer === null) return;
+  clearInterval(cpuTempTimer);
+  cpuTempTimer = null;
+}
+
+async function fetchCpuTemp() {
+  const el = document.querySelector("[data-cpu-temp]");
+  if (!el) return;
+  try {
+    const response = await fetch("/api/system/cpu-temp", {
+      headers: { "Content-Type": "application/json" }
+    });
+    const data = await response.json();
+    if (!response.ok || !data.available || typeof data.celsius !== "number") {
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = t("cpuTemp", data.celsius);
+    el.classList.remove("hidden");
+  } catch {
+    el.classList.add("hidden");
+  }
 }
 
 function ensureVersionDialog() {
@@ -1088,9 +1124,12 @@ function ensureVersionDialog() {
   dialog.className = "modal hidden";
   dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-version-close></div>
   <section class="modalpanel versionpanel" role="dialog" aria-modal="true" aria-labelledby="versionTitle">
-    <div class="versionhead">
-      <h2 id="versionTitle">${escapeHTML(t("versionTitle"))}</h2>
-      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-version-close>×</button>
+    <div class="versiontop">
+      <p class="cputemp hidden" data-cpu-temp></p>
+      <div class="versionhead">
+        <h2 id="versionTitle">${escapeHTML(t("versionTitle"))}</h2>
+        <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-version-close>×</button>
+      </div>
     </div>
     <div class="changeloglist" data-version-list></div>
   </section>`;
@@ -1126,6 +1165,7 @@ function renderVersionChanges(dialog) {
 function closeVersionDialog() {
   const dialog = document.getElementById("versionDialog");
   if (!dialog) return;
+  stopCpuTempPolling();
   dialog.classList.add("hidden");
   document.body.classList.remove("modal-open");
   els.version.focus();

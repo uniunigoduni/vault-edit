@@ -617,6 +617,17 @@ body.setup-mode .contentpane {
   gap: 12px;
 }
 
+.versiontop {
+  display: grid;
+  gap: 6px;
+}
+
+.cputemp {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .versionhead {
   display: flex;
   align-items: center;
