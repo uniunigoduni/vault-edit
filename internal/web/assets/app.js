@@ -103,10 +103,14 @@ const text = {
     diaryEnableLabel: "Instant Diaryを有効にする",
     diaryEnableDesc: "オンにすると、今日の日記を自動作成し、古い月フォルダを年フォルダにまとめます。オフの間は何もしません。",
     diaryRootFolderLabel: "ルートフォルダ",
-    diaryRootFolderDesc: "日記を保存する基準フォルダです（例: diary）。",
+    diaryRootFolderDesc: "日記を保存する基準フォルダです（例: diary）。「参照」から選ぶか、vaultのルートフォルダ自体を使う場合は「.」と入力してください。",
     diaryTemplateLabel: "テンプレートファイル",
     diaryTemplateDesc: "新規作成時に読み込むテンプレートファイルのパス（任意、例: templates/diary.md）。",
     diarySettingsSaved: "設定を保存しました",
+    browse: "参照...",
+    diaryFolderPickerTitle: "日記フォルダを選択",
+    diaryFolderSelectRoot: "vaultのルートフォルダを日記フォルダにする",
+    diaryFolderSelectHere: "このフォルダを日記フォルダにする",
     diaryViewTitle: "日記",
     diaryBackToExplorer: "← エクスプローラーへ戻る",
     diaryCreateToday: "今日の日記を作成",
@@ -191,10 +195,14 @@ const text = {
     diaryEnableLabel: "Enable Instant Diary",
     diaryEnableDesc: "When on, automatically creates today's diary and archives old month folders into year folders. Does nothing while off.",
     diaryRootFolderLabel: "Root folder",
-    diaryRootFolderDesc: "The base folder where diaries are saved (e.g. diary).",
+    diaryRootFolderDesc: "The base folder where diaries are saved (e.g. diary). Use Browse to pick one, or enter \".\" to use the vault root itself.",
     diaryTemplateLabel: "Template file",
     diaryTemplateDesc: "Path to a template file to use for new diaries (optional, e.g. templates/diary.md).",
     diarySettingsSaved: "Settings saved",
+    browse: "Browse...",
+    diaryFolderPickerTitle: "Select diary folder",
+    diaryFolderSelectRoot: "Use the vault root as the diary folder",
+    diaryFolderSelectHere: "Use this folder as the diary folder",
     diaryViewTitle: "Diary",
     diaryBackToExplorer: "← Back to Explorer",
     diaryCreateToday: "Create today's diary",
@@ -705,7 +713,10 @@ function ensureDiarySettingsDialog() {
       </div>
       <div class="diaryfield">
         <label for="diaryRootFolderInput">${escapeHTML(t("diaryRootFolderLabel"))}</label>
-        <input id="diaryRootFolderInput" type="text" placeholder="diary">
+        <div class="diaryfieldrow">
+          <input id="diaryRootFolderInput" type="text" placeholder="diary">
+          <button type="button" class="ghost" id="diaryRootFolderBrowseBtn">${escapeHTML(t("browse"))}</button>
+        </div>
         <p class="diaryfielddesc">${escapeHTML(t("diaryRootFolderDesc"))}</p>
       </div>
       <div class="diaryfield">
@@ -731,6 +742,9 @@ function ensureDiarySettingsDialog() {
   dialog.querySelector("[data-diary-form]").addEventListener("submit", event => {
     event.preventDefault();
     saveDiarySettingsForm(dialog);
+  });
+  dialog.querySelector("#diaryRootFolderBrowseBtn").addEventListener("click", () => {
+    showDiaryFolderPickerDialog();
   });
   document.body.appendChild(dialog);
   return dialog;
@@ -781,6 +795,85 @@ function closeDiarySettingsDialog() {
   if (!dialog) return;
   dialog.classList.add("hidden");
   document.body.classList.remove("modal-open");
+}
+
+function ensureDiaryFolderPickerDialog() {
+  let dialog = document.getElementById("diaryFolderPickerDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "diaryFolderPickerDialog";
+  dialog.className = "modal hidden";
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-diaryfolder-close></div>
+  <section class="modalpanel diaryfolderpanel" role="dialog" aria-modal="true" aria-labelledby="diaryFolderPickerTitle">
+    <div class="diaryhead">
+      <h2 id="diaryFolderPickerTitle">${escapeHTML(t("diaryFolderPickerTitle"))}</h2>
+      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-diaryfolder-close>×</button>
+    </div>
+    <div class="modalstatus" data-diaryfolder-status></div>
+    <div class="list diaryfolderlist" data-diaryfolder-list></div>
+  </section>`;
+  dialog.addEventListener("click", event => {
+    if (!event.target.closest("[data-diaryfolder-close]")) return;
+    closeDiaryFolderPickerDialog();
+  });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeDiaryFolderPickerDialog();
+  });
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function closeDiaryFolderPickerDialog() {
+  const dialog = document.getElementById("diaryFolderPickerDialog");
+  if (!dialog) return;
+  dialog.classList.add("hidden");
+  document.body.classList.remove("modal-open");
+}
+
+async function showDiaryFolderPickerDialog() {
+  const dialog = ensureDiaryFolderPickerDialog();
+  dialog.classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  const vault = state.status.vault;
+  await renderDiaryFolderPicker(dialog, [{ id: vault.vaultRootId, name: vault.vaultRootName }]);
+}
+
+async function renderDiaryFolderPicker(dialog, path) {
+  const statusEl = dialog.querySelector("[data-diaryfolder-status]");
+  const listEl = dialog.querySelector("[data-diaryfolder-list]");
+  const current = path[path.length - 1];
+  statusEl.textContent = t("currentFolder", path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name);
+  let folders;
+  try {
+    folders = await api(`/api/diary/folders?parent=${encodeURIComponent(current.id)}`);
+  } catch (err) {
+    statusEl.textContent = err.message;
+    return;
+  }
+  const rows = [];
+  const selectLabel = path.length === 1 ? t("diaryFolderSelectRoot") : t("diaryFolderSelectHere");
+  rows.push(`<button type="button" class="row primary" data-action="select">${escapeHTML(selectLabel)}</button>`);
+  if (path.length > 1) rows.push(`<button type="button" class="row" data-action="parent">${escapeHTML(t("parentFolder"))}</button>`);
+  for (const folder of folders) {
+    rows.push(`<button type="button" class="row" data-action="folder" data-id="${escapeAttr(folder.id)}" data-name="${escapeAttr(folder.name)}">📁 ${escapeHTML(folder.name)}</button>`);
+  }
+  listEl.innerHTML = rows.join("");
+  listEl.querySelectorAll(".row").forEach(row => {
+    row.addEventListener("click", async () => {
+      const action = row.dataset.action;
+      if (action === "select") {
+        const relPath = path.length === 1 ? "." : path.slice(1).map(p => p.name).join("/");
+        document.getElementById("diaryRootFolderInput").value = relPath;
+        closeDiaryFolderPickerDialog();
+      } else if (action === "parent") {
+        await renderDiaryFolderPicker(dialog, path.slice(0, -1));
+      } else {
+        await renderDiaryFolderPicker(dialog, [...path, { id: row.dataset.id, name: row.dataset.name }]);
+      }
+    });
+  });
 }
 
 function showSetupMode() {

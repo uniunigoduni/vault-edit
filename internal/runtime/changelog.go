@@ -8,6 +8,14 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.7.1",
+		Date:    "2026-07-01",
+		Changes: []string{
+			"Instant Diary のルートフォルダ設定に「参照...」ボタンを追加し、vault内のフォルダをGUIで参照して選べるようにしました。",
+			"ルートフォルダに「.」を指定すると、vaultのルートフォルダ自体を日記の保存先にできるようにしました。",
+		},
+	},
+	{
 		Version: "0.7.0",
 		Date:    "2026-07-01",
 		Changes: []string{

@@ -747,6 +747,36 @@ body.setup-mode .contentpane {
   line-height: 1.4;
 }
 
+.diaryfieldrow {
+  display: flex;
+  gap: 8px;
+}
+
+.diaryfieldrow input {
+  flex: 1;
+  min-width: 0;
+}
+
+.diaryfieldrow button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.diaryfolderpanel {
+  width: min(480px, 100%);
+  max-height: min(640px, calc(100vh - 32px));
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 10px;
+}
+
+.diaryfolderlist {
+  min-height: 0;
+  max-height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
 .diarytogglerow {
   display: flex;
   align-items: center;

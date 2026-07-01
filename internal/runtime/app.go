@@ -22,7 +22,7 @@ import (
 // date rolled over, and vault-edit's ticker keeps running even with no browser tab open.
 const diaryTickInterval = 5 * time.Minute
 
-const Version = "0.7.0"
+const Version = "0.7.1"
 
 type App struct {
 	Paths  config.Paths

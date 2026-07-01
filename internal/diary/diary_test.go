@@ -269,3 +269,44 @@ func TestListDiaryEntriesReturnsEmptyWhenRootMissing(t *testing.T) {
 		t.Fatalf("entries=%#v", entries)
 	}
 }
+
+func TestValidSettingsKeepsVaultRootSentinel(t *testing.T) {
+	settings := ValidSettings(Settings{RootFolder: VaultRootFolder})
+	if settings.RootFolder != VaultRootFolder {
+		t.Fatalf("RootFolder=%q, want %q", settings.RootFolder, VaultRootFolder)
+	}
+}
+
+func TestEnsureTodayDiaryUsesVaultRootDirectly(t *testing.T) {
+	client := newFakeClient()
+	_, file, parentID, err := EnsureTodayDiary(context.Background(), client, "root", Settings{RootFolder: VaultRootFolder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().Format("2006-01-02")
+	if file.Name != today+".md" {
+		t.Fatalf("file.Name=%q", file.Name)
+	}
+	rootChildren := client.children["root"]
+	monthName := time.Now().Format("2006-01")
+	if len(rootChildren) != 1 || rootChildren[0].Name != monthName {
+		t.Fatalf("expected the month folder directly under the vault root, got %#v", rootChildren)
+	}
+	if rootChildren[0].ID != parentID {
+		t.Fatalf("parentID=%q, want %q", parentID, rootChildren[0].ID)
+	}
+}
+
+func TestListDiaryEntriesFindsFilesUnderVaultRoot(t *testing.T) {
+	client := newFakeClient()
+	month := client.addFolder("root", "2026-01")
+	client.addFile(month.ID, "2026-01-05.md", "")
+
+	entries, err := ListDiaryEntries(context.Background(), client, "root", Settings{RootFolder: VaultRootFolder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Date != "2026-01-05" {
+		t.Fatalf("entries=%#v", entries)
+	}
+}
