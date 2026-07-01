@@ -10,6 +10,7 @@ import (
 
 const (
 	DataDirName         = "vault-edit_data"
+	TestDataDirName     = "vault-edit_data_test"
 	ConfigFileName      = "config.json"
 	TokenFileName       = "token.json"
 	OAuthClientFileName = "oauth_client.json"
@@ -52,6 +53,17 @@ type WebSettings struct {
 }
 
 func ResolvePaths() (Paths, error) {
+	return resolvePaths(DataDirName)
+}
+
+// ResolveTestPaths resolves Paths for テスト動作確認モード, using a data directory that is
+// entirely separate from the normal vault-edit_data/ so real credentials and vault settings
+// are never touched by a test-mode run.
+func ResolveTestPaths() (Paths, error) {
+	return resolvePaths(TestDataDirName)
+}
+
+func resolvePaths(dataDirName string) (Paths, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return Paths{}, err
@@ -60,12 +72,16 @@ func ResolvePaths() (Paths, error) {
 	if err != nil {
 		return Paths{}, err
 	}
-	return PathsFromExecutable(exe), nil
+	return pathsFromExecutable(exe, dataDirName), nil
 }
 
 func PathsFromExecutable(exe string) Paths {
+	return pathsFromExecutable(exe, DataDirName)
+}
+
+func pathsFromExecutable(exe, dataDirName string) Paths {
 	exeDir := filepath.Dir(exe)
-	dataDir := filepath.Join(exeDir, DataDirName)
+	dataDir := filepath.Join(exeDir, dataDirName)
 	return Paths{
 		ExePath:         exe,
 		ExeDir:          exeDir,
