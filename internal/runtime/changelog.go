@@ -8,6 +8,16 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.7.0",
+		Date:    "2026-07-01",
+		Changes: []string{
+			"設定に「📔 Instant Diary」機能を追加しました。初期状態では無効です。",
+			"有効にすると、diary/YYYY-MM/YYYY-MM-DD.md 形式で今日の日記を自動作成し、古い年のフォルダを自動的にまとめます。",
+			"有効化した直後にも今日の日記をすぐ作成し、Explorerのmd一覧下に一度だけ通知を表示するようにしました。通知から直接編集画面を開けます。",
+			"トップバーのアイコンから、日付ごとに区切られた日記一覧ビューを開き、「今日の日記を作成」やテンプレートファイルの指定ができるようにしました。",
+		},
+	},
+	{
 		Version: "0.6.0",
 		Date:    "2026-06-25",
 		Changes: []string{

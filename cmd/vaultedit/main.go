@@ -59,6 +59,8 @@ func main() {
 		})
 	}
 
+	app.StartDiaryTicker()
+
 	webServer, err := web.Start(app)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Web UIを起動できません: %v\n", err)

@@ -3,16 +3,26 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"log"
 	"sync"
+	"time"
 
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
+	"vaultedit/internal/core"
+	"vaultedit/internal/diary"
 	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/i18n"
 )
 
-const Version = "0.6.0"
+// diaryTickInterval controls how often StartDiaryTicker re-checks the date and archives old
+// year folders. It is intentionally coarse (unlike Instant Diary's 60s browser-side interval)
+// since a diary only needs to exist by the time a user opens it, not within the same minute the
+// date rolled over, and vault-edit's ticker keeps running even with no browser tab open.
+const diaryTickInterval = 5 * time.Minute
+
+const Version = "0.7.0"
 
 type App struct {
 	Paths  config.Paths
@@ -25,6 +35,15 @@ type App struct {
 	authResetHook func() error
 	webURL        string
 	lanURLs       []string
+	diaryNotice   *diaryNotice
+}
+
+// diaryNotice records the diary file the background ticker most recently auto-created, so the
+// Web UI can show a one-time "today's diary was created" notice in Explorer (in the same spot as
+// the unsaved-drafts notice) until the user opens it or explicitly dismisses it.
+type diaryNotice struct {
+	File     core.FileMeta
+	ParentID string
 }
 
 func New(paths config.Paths) *App {
@@ -111,6 +130,102 @@ func (a *App) SaveLanguage(language string) error {
 	}
 	settings.Language = i18n.ValidLanguage(language)
 	return a.SaveWebSettings(settings)
+}
+
+func (a *App) DiarySettings() (diary.Settings, error) {
+	settings, err := a.WebSettings()
+	if err != nil {
+		return diary.Settings{}, err
+	}
+	return diary.ValidSettings(settings.Diary), nil
+}
+
+func (a *App) SaveDiarySettings(diarySettings diary.Settings) error {
+	settings, err := a.WebSettings()
+	if err != nil {
+		return err
+	}
+	settings.Diary = diarySettings
+	return a.SaveWebSettings(settings)
+}
+
+// StartDiaryTicker launches a background goroutine that periodically archives old diary year
+// folders and creates today's diary file, independent of whether any Web UI tab is open (unlike
+// Instant Diary's browser-side interval, this keeps working under systemd/headless operation).
+// It silently does nothing whenever Instant Diary is disabled or auth/vault are not configured
+// yet, and logs (without crashing the process) if a run fails.
+func (a *App) StartDiaryTicker() {
+	go func() {
+		a.runDiaryTick()
+		ticker := time.NewTicker(diaryTickInterval)
+		defer ticker.Stop()
+		for range ticker.C {
+			a.runDiaryTick()
+		}
+	}()
+}
+
+// RunDiaryTickNow performs one diary tick (archive old year folders + ensure today's diary)
+// immediately, the same work StartDiaryTicker's background loop does periodically. The Web UI
+// calls this right when the user enables Instant Diary from the settings dialog, instead of
+// making them wait up to diaryTickInterval for the next scheduled tick.
+func (a *App) RunDiaryTickNow() {
+	a.runDiaryTick()
+}
+
+func (a *App) runDiaryTick() {
+	settings, err := a.DiarySettings()
+	if err != nil || !settings.Enabled {
+		return
+	}
+	cfg, err := a.Config()
+	if err != nil || cfg.VaultRootID == "" {
+		return
+	}
+	if !a.Auth.TokenExists() {
+		return
+	}
+	ctx := context.Background()
+	client, err := a.Drive(ctx)
+	if err != nil {
+		log.Printf("diary: drive client unavailable: %v", err)
+		return
+	}
+	if err := diary.ArchiveOldYearFolders(ctx, client, cfg.VaultRootID, settings); err != nil {
+		log.Printf("diary: archive old year folders failed: %v", err)
+	}
+	created, file, parentID, err := diary.EnsureTodayDiary(ctx, client, cfg.VaultRootID, settings)
+	if err != nil {
+		log.Printf("diary: ensure today's diary failed: %v", err)
+		return
+	}
+	if created {
+		a.SetDiaryNotice(file, parentID)
+	}
+}
+
+// DiaryNotice returns the pending one-time "auto-created today's diary" notice, if any.
+func (a *App) DiaryNotice() (file core.FileMeta, parentID string, ok bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.diaryNotice == nil {
+		return core.FileMeta{}, "", false
+	}
+	return a.diaryNotice.File, a.diaryNotice.ParentID, true
+}
+
+// SetDiaryNotice records that the background ticker just auto-created today's diary.
+func (a *App) SetDiaryNotice(file core.FileMeta, parentID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.diaryNotice = &diaryNotice{File: file, ParentID: parentID}
+}
+
+// ClearDiaryNotice dismisses the pending notice, e.g. once the user has opened the file from it.
+func (a *App) ClearDiaryNotice() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.diaryNotice = nil
 }
 
 func (a *App) SaveVaultRoot(id, name string) error {

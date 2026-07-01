@@ -212,6 +212,282 @@ func TestDraftDriveSaveUsesConflictHandling(t *testing.T) {
 	}
 }
 
+func TestDiaryEndpointsRequireLogin(t *testing.T) {
+	mux := http.NewServeMux()
+	api := &apiServer{login: &loginManager{sessions: map[string]time.Time{}}}
+	api.mount(mux)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/diary/list"},
+		{http.MethodPost, "/api/diary/create-today"},
+		{http.MethodGet, "/api/diary/settings"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s status=%d", tc.method, tc.path, rec.Code)
+		}
+	}
+}
+
+func TestDiarySettingsDefaultsToDisabled(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/diary/settings", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp diarySettingsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if resp.Settings.Enabled {
+		t.Fatal("expected Instant Diary to default to disabled")
+	}
+	if resp.Settings.RootFolder != "diary" {
+		t.Fatalf("RootFolder=%q", resp.Settings.RootFolder)
+	}
+}
+
+func TestDiarySettingsSaveRoundTrips(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	body := `{"enabled":true,"rootFolder":"journal","templateFile":"templates/diary.md"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/diary/settings", strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/settings", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var resp diarySettingsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if !resp.Settings.Enabled || resp.Settings.RootFolder != "journal" || resp.Settings.TemplateFile != "templates/diary.md" {
+		t.Fatalf("settings=%#v", resp.Settings)
+	}
+}
+
+func TestDiarySettingsSaveWithEnabledCreatesTodaysDiaryImmediately(t *testing.T) {
+	paths := testWebPaths(t, "http://example.test/token")
+	if err := os.WriteFile(paths.TokenFile, []byte("{}"), 0600); err != nil {
+		t.Fatalf("write dummy token: %v", err)
+	}
+	app := runtime.New(paths)
+	client := newWebFakeDrive()
+	app.SetDriveForTest(client)
+	if err := app.SaveVaultRoot("root", "Test Vault"); err != nil {
+		t.Fatalf("SaveVaultRoot returned error: %v", err)
+	}
+
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	body := `{"enabled":true,"rootFolder":"diary","templateFile":""}`
+	req := httptest.NewRequest(http.MethodPost, "/api/diary/settings", strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/list", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), ".md") {
+		t.Fatalf("expected today's diary to already exist right after enabling, body=%s", rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/notice", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var notice diaryNoticeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &notice); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if notice.File == nil {
+		t.Fatal("expected a pending auto-create notice right after enabling")
+	}
+}
+
+func TestDiaryListRequiresVaultRoot(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/diary/list", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDiaryCreateTodayAndList(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	client := newWebFakeDrive()
+	app.SetDriveForTest(client)
+	if err := app.SaveVaultRoot("root", "Test Vault"); err != nil {
+		t.Fatalf("SaveVaultRoot returned error: %v", err)
+	}
+
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/diary/create-today", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create-today status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var created diaryCreateResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if created.ParentID == "" || created.File.ID == "" {
+		t.Fatalf("created=%#v", created)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/list", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), created.File.ID) {
+		t.Fatalf("expected created file in list, body=%s", rec.Body.String())
+	}
+}
+
+func TestDiaryNoticeEndpointsRequireLogin(t *testing.T) {
+	mux := http.NewServeMux()
+	api := &apiServer{login: &loginManager{sessions: map[string]time.Time{}}}
+	api.mount(mux)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/diary/notice"},
+		{http.MethodPost, "/api/diary/notice/dismiss"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s status=%d", tc.method, tc.path, rec.Code)
+		}
+	}
+}
+
+func TestDiaryNoticeReturnsPendingAutoCreatedFileThenClearsOnDismiss(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/diary/notice", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var empty diaryNoticeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &empty); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if empty.File != nil {
+		t.Fatalf("expected no pending notice, got %#v", empty)
+	}
+
+	app.SetDiaryNotice(core.FileMeta{ID: "diary-1", Name: "2026-07-01.md"}, "month-folder")
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/notice", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var pending diaryNoticeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &pending); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if pending.File == nil || pending.File.ID != "diary-1" || pending.ParentID != "month-folder" {
+		t.Fatalf("pending=%#v", pending)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/diary/notice/dismiss", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dismiss status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/diary/notice", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var afterDismiss diaryNoticeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &afterDismiss); err != nil {
+		t.Fatalf("decode error: %v body=%s", err, rec.Body.String())
+	}
+	if afterDismiss.File != nil {
+		t.Fatalf("expected notice to be cleared after dismiss, got %#v", afterDismiss)
+	}
+}
+
 func TestStatusReturnsThemeCatalogWithoutLogin(t *testing.T) {
 	app := runtime.New(testWebPaths(t, "http://example.test/token"))
 	login := &loginManager{sessions: map[string]time.Time{}}
@@ -594,6 +870,22 @@ func (f *webFakeDrive) UpdateText(ctx context.Context, fileID, name, content str
 	meta.ModifiedTime = "updated"
 	f.files[fileID] = meta
 	f.content[fileID] = content
+	return meta, nil
+}
+
+func (f *webFakeDrive) MoveFolder(ctx context.Context, folderID, oldParentID, newParentID string) (core.FileMeta, error) {
+	meta, ok := f.files[folderID]
+	if !ok {
+		return core.FileMeta{}, drive.ErrNotFound
+	}
+	siblings := f.children[oldParentID]
+	for i, sibling := range siblings {
+		if sibling.ID == folderID {
+			f.children[oldParentID] = append(siblings[:i], siblings[i+1:]...)
+			break
+		}
+	}
+	f.children[newParentID] = append(f.children[newParentID], meta)
 	return meta, nil
 }
 

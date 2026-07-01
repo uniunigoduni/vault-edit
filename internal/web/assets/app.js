@@ -9,7 +9,10 @@ const state = {
   pendingRequests: 0,
   unsavedExit: null,
   themeSaving: false,
-  languageSaving: false
+  languageSaving: false,
+  returnView: null,
+  diarySettingsSaving: false,
+  diaryNotice: null
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
@@ -93,7 +96,24 @@ const text = {
     languageChanged: "言語を変更しました",
     upCompact: "←up",
     newFolderCompact: "new subfolder",
-    newMDCompact: "new md"
+    newMDCompact: "new md",
+    diaryIconTitle: "日記",
+    diarySettingsMenu: "📔 Instant Diary",
+    diarySettingsTitle: "Instant Diary 設定",
+    diaryEnableLabel: "Instant Diaryを有効にする",
+    diaryEnableDesc: "オンにすると、今日の日記を自動作成し、古い月フォルダを年フォルダにまとめます。オフの間は何もしません。",
+    diaryRootFolderLabel: "ルートフォルダ",
+    diaryRootFolderDesc: "日記を保存する基準フォルダです（例: diary）。",
+    diaryTemplateLabel: "テンプレートファイル",
+    diaryTemplateDesc: "新規作成時に読み込むテンプレートファイルのパス（任意、例: templates/diary.md）。",
+    diarySettingsSaved: "設定を保存しました",
+    diaryViewTitle: "日記",
+    diaryBackToExplorer: "← エクスプローラーへ戻る",
+    diaryCreateToday: "今日の日記を作成",
+    diaryEmpty: "日記がまだありません",
+    diaryCreated: name => `作成しました: ${name}`,
+    diaryListMissing: "日記一覧を読み込めませんでした",
+    diaryAutoCreated: name => `今日の日記を自動作成しました: ${name}`
   },
   en: {
     versionLabel: "Changelog",
@@ -164,7 +184,24 @@ const text = {
     languageChanged: "Language was changed",
     upCompact: "up",
     newFolderCompact: "new folder",
-    newMDCompact: "new md"
+    newMDCompact: "new md",
+    diaryIconTitle: "Diary",
+    diarySettingsMenu: "📔 Instant Diary",
+    diarySettingsTitle: "Instant Diary settings",
+    diaryEnableLabel: "Enable Instant Diary",
+    diaryEnableDesc: "When on, automatically creates today's diary and archives old month folders into year folders. Does nothing while off.",
+    diaryRootFolderLabel: "Root folder",
+    diaryRootFolderDesc: "The base folder where diaries are saved (e.g. diary).",
+    diaryTemplateLabel: "Template file",
+    diaryTemplateDesc: "Path to a template file to use for new diaries (optional, e.g. templates/diary.md).",
+    diarySettingsSaved: "Settings saved",
+    diaryViewTitle: "Diary",
+    diaryBackToExplorer: "← Back to Explorer",
+    diaryCreateToday: "Create today's diary",
+    diaryEmpty: "No diary entries yet",
+    diaryCreated: name => `Created: ${name}`,
+    diaryListMissing: "Could not load the diary list",
+    diaryAutoCreated: name => `Automatically created today's diary: ${name}`
   }
 };
 
@@ -178,6 +215,8 @@ const els = {
   settings: document.getElementById("settingsBtn"),
   settingsMenu: document.getElementById("settingsMenu"),
   theme: document.getElementById("themeBtn"),
+  diary: document.getElementById("diaryBtn"),
+  diarySettings: document.getElementById("diarySettingsBtn"),
   fontButtons: document.querySelectorAll("[data-font-choice]"),
   languageButtons: document.querySelectorAll("[data-language-choice]"),
   fontLabel: document.getElementById("fontSettingLabel"),
@@ -234,6 +273,15 @@ els.sidebarResize.addEventListener("keydown", event => {
 els.theme.addEventListener("click", () => {
   els.settingsMenu.classList.add("hidden");
   showThemeDialog();
+});
+
+els.diary.addEventListener("click", () => {
+  confirmUnsavedExit(renderDiaryView);
+});
+
+els.diarySettings.addEventListener("click", () => {
+  els.settingsMenu.classList.add("hidden");
+  showDiarySettingsDialog();
 });
 
 els.settings.addEventListener("click", event => {
@@ -323,6 +371,7 @@ async function boot() {
     renderHeaderURL();
     els.settings.classList.toggle("hidden", !state.status.webAuthenticated);
     els.settingsMenu.classList.add("hidden");
+    updateDiaryButtonVisibility();
     if (state.status.webLoginRequired && !state.status.webAuthenticated) return renderLogin();
     if (!state.status.oauthClientExists) return renderMissingClient();
     if (!state.status.authenticated) return renderAuth();
@@ -435,12 +484,14 @@ async function renderVaultPicker(path) {
 
 async function renderExplorer(message = "") {
   showExplorerMode();
+  state.returnView = null;
   const current = state.path[state.path.length - 1];
   const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
   setStatus(message || t("currentFolder", folderLabel));
   const parent = state.path.length > 1 ? "1" : "0";
   const entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
   state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
+  state.diaryNotice = state.path.length === 1 ? await fetchDiaryNotice() : null;
   const leadingSpacer = state.path.length === 1 ? `<div class="row-spacer" aria-hidden="true"></div>` : "";
   const rows = entries.map((entry, i) => {
     const label = explorerLabel(entry, false);
@@ -452,7 +503,7 @@ async function renderExplorer(message = "") {
       <span class="rowlabel rowlabel-compact">${escapeHTML(compactLabel)}</span>
     </button>`;
   });
-  els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDraftWarning()}`;
+  els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDiaryNotice()}${renderDraftWarning()}`;
   renderEmptyEditorPane();
   els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
@@ -510,6 +561,27 @@ async function renderExplorer(message = "") {
       });
     });
   });
+  const diaryNoticeBtn = els.list.querySelector("[data-diary-notice-open]");
+  if (diaryNoticeBtn) {
+    diaryNoticeBtn.addEventListener("click", async () => {
+      await confirmUnsavedExit(async () => {
+        const notice = state.diaryNotice;
+        if (!notice) return;
+        state.diaryNotice = null;
+        await api("/api/diary/notice/dismiss", { method: "POST" });
+        await openDiaryFile(notice.file, notice.parentId, renderExplorer);
+      });
+    });
+  }
+}
+
+async function fetchDiaryNotice() {
+  try {
+    const notice = await api("/api/diary/notice");
+    return notice && notice.file ? notice : null;
+  } catch {
+    return null;
+  }
 }
 
 function renderEditor(doc) {
@@ -540,12 +612,175 @@ function renderEditor(doc) {
   updateEditorMetrics();
   document.getElementById("saveBtn").addEventListener("click", saveEditor);
   document.getElementById("discardBtn").addEventListener("click", async () => {
-    await confirmUnsavedExit(renderExplorer);
+    await confirmUnsavedExit(state.returnView || renderExplorer);
   });
 }
 
 function showExplorerMode() {
   document.body.classList.remove("mobile-editor", "setup-mode");
+}
+
+function updateDiaryButtonVisibility() {
+  const enabled = !!(state.status && state.status.webAuthenticated && state.status.diary && state.status.diary.enabled);
+  els.diary.classList.toggle("hidden", !enabled);
+}
+
+async function renderDiaryView(message = "") {
+  showExplorerMode();
+  state.returnView = renderDiaryView;
+  setStatus(message || t("diaryViewTitle"));
+  let entries = [];
+  try {
+    entries = await api("/api/diary/list");
+  } catch (err) {
+    setStatus(err.message || t("diaryListMissing"));
+  }
+  const backRow = `<button class="row" data-action="back">${escapeHTML(t("diaryBackToExplorer"))}</button>`;
+  const createRow = `<button class="row row-new-md" data-action="create-today">＋ ${escapeHTML(t("diaryCreateToday"))}</button>`;
+  const rows = entries.map((entry, i) => `<button class="row row-md${entry.dayBoundary ? " diary-day-divider" : ""}" data-index="${i}" title="${escapeAttr(entry.file.name)}">
+      <span class="rowicon" aria-hidden="true">📝</span>
+      <span class="rowlabel rowlabel-full">${escapeHTML(entry.file.name)}</span>
+      <span class="rowlabel rowlabel-compact">${escapeHTML(entry.file.name)}</span>
+    </button>`);
+  const emptyNotice = entries.length ? "" : `<p class="diaryempty">${escapeHTML(t("diaryEmpty"))}</p>`;
+  els.list.innerHTML = `${backRow}${createRow}${emptyNotice}${rows.join("")}`;
+  renderEmptyEditorPane();
+  els.list.querySelector('[data-action="back"]').addEventListener("click", async () => {
+    await confirmUnsavedExit(renderExplorer);
+  });
+  els.list.querySelector('[data-action="create-today"]').addEventListener("click", async () => {
+    await confirmUnsavedExit(async () => {
+      const result = await api("/api/diary/create-today", { method: "POST" });
+      await openDiaryFile(result.file, result.parentId);
+      setStatus(t("diaryCreated", result.file.name));
+    });
+  });
+  els.list.querySelectorAll("[data-index]").forEach(row => {
+    row.addEventListener("click", async () => {
+      await confirmUnsavedExit(async () => {
+        const entry = entries[Number(row.dataset.index)];
+        await openDiaryFile(entry.file, entry.parentId);
+      });
+    });
+  });
+}
+
+async function openDiaryFile(fileMeta, parentId, returnView = renderDiaryView) {
+  setStatus(t("loadingFile", fileMeta.name));
+  state.returnView = returnView;
+  const file = await api(`/api/file?id=${encodeURIComponent(fileMeta.id)}&parent=${encodeURIComponent(parentId)}`);
+  renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId, isNew: false });
+}
+
+function showDiarySettingsDialog() {
+  const dialog = ensureDiarySettingsDialog();
+  renderDiarySettingsFields(dialog);
+  dialog.classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  dialog.querySelector("#diaryEnableInput")?.focus();
+}
+
+function ensureDiarySettingsDialog() {
+  let dialog = document.getElementById("diarySettingsDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "diarySettingsDialog";
+  dialog.className = "modal hidden";
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-diary-close></div>
+  <section class="modalpanel diarypanel" role="dialog" aria-modal="true" aria-labelledby="diarySettingsTitle">
+    <div class="diaryhead">
+      <h2 id="diarySettingsTitle">${escapeHTML(t("diarySettingsTitle"))}</h2>
+      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-diary-close>×</button>
+    </div>
+    <form data-diary-form>
+      <div class="diaryfield">
+        <div class="diarytogglerow">
+          <label class="toggleswitch">
+            <input type="checkbox" id="diaryEnableInput">
+            <span class="toggleslider" aria-hidden="true"></span>
+          </label>
+          <label for="diaryEnableInput">${escapeHTML(t("diaryEnableLabel"))}</label>
+        </div>
+        <p class="diaryfielddesc">${escapeHTML(t("diaryEnableDesc"))}</p>
+      </div>
+      <div class="diaryfield">
+        <label for="diaryRootFolderInput">${escapeHTML(t("diaryRootFolderLabel"))}</label>
+        <input id="diaryRootFolderInput" type="text" placeholder="diary">
+        <p class="diaryfielddesc">${escapeHTML(t("diaryRootFolderDesc"))}</p>
+      </div>
+      <div class="diaryfield">
+        <label for="diaryTemplateInput">${escapeHTML(t("diaryTemplateLabel"))}</label>
+        <input id="diaryTemplateInput" type="text" placeholder="templates/diary.md">
+        <p class="diaryfielddesc">${escapeHTML(t("diaryTemplateDesc"))}</p>
+      </div>
+      <div class="modalstatus" data-diary-status></div>
+      <div class="modalactions">
+        <button class="primary" type="submit">${escapeHTML(t("save"))}</button>
+      </div>
+    </form>
+  </section>`;
+  dialog.addEventListener("click", event => {
+    if (!event.target.closest("[data-diary-close]") || state.diarySettingsSaving) return;
+    closeDiarySettingsDialog();
+  });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || state.diarySettingsSaving) return;
+    event.preventDefault();
+    closeDiarySettingsDialog();
+  });
+  dialog.querySelector("[data-diary-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    saveDiarySettingsForm(dialog);
+  });
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function renderDiarySettingsFields(dialog) {
+  const settings = state.status?.diary || {};
+  dialog.querySelector("#diaryEnableInput").checked = !!settings.enabled;
+  dialog.querySelector("#diaryRootFolderInput").value = settings.rootFolder || "diary";
+  dialog.querySelector("#diaryTemplateInput").value = settings.templateFile || "";
+  dialog.querySelector("[data-diary-status]").textContent = "";
+}
+
+async function saveDiarySettingsForm(dialog) {
+  if (state.diarySettingsSaving) return;
+  state.diarySettingsSaving = true;
+  setDiarySettingsBusy(dialog, true, t("saving"));
+  const payload = {
+    enabled: dialog.querySelector("#diaryEnableInput").checked,
+    rootFolder: dialog.querySelector("#diaryRootFolderInput").value,
+    templateFile: dialog.querySelector("#diaryTemplateInput").value
+  };
+  try {
+    const result = await api("/api/diary/settings", { method: "POST", body: JSON.stringify(payload) });
+    state.status = { ...(state.status || {}), diary: result.settings };
+    updateDiaryButtonVisibility();
+    renderDiarySettingsFields(dialog);
+    dialog.querySelector("[data-diary-status]").textContent = t("diarySettingsSaved");
+    setStatus(t("diarySettingsSaved"));
+  } catch (err) {
+    dialog.querySelector("[data-diary-status]").textContent = err.message;
+    setStatus(err.message);
+  } finally {
+    state.diarySettingsSaving = false;
+    setDiarySettingsBusy(dialog, false, dialog.querySelector("[data-diary-status]").textContent);
+  }
+}
+
+function setDiarySettingsBusy(dialog, busy, message) {
+  dialog.querySelectorAll("button, input").forEach(el => {
+    el.disabled = busy;
+  });
+  dialog.querySelector("[data-diary-status]").textContent = message;
+}
+
+function closeDiarySettingsDialog() {
+  const dialog = document.getElementById("diarySettingsDialog");
+  if (!dialog) return;
+  dialog.classList.add("hidden");
+  document.body.classList.remove("modal-open");
 }
 
 function showSetupMode() {
@@ -761,7 +996,7 @@ async function saveEditor(options = {}) {
   const message = saveStatus(result, wasNew);
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
   clearEditorState();
-  if (options.refresh !== false) await renderExplorer(message);
+  if (options.refresh !== false) await (state.returnView || renderExplorer)(message);
   return { result, message, wasNew };
 }
 
@@ -885,6 +1120,17 @@ function saveDraft(useBeacon) {
     .finally(() => {
       state.draftPromise = null;
     });
+}
+
+function renderDiaryNotice() {
+  if (!state.diaryNotice) return "";
+  const name = displayMarkdownName(state.diaryNotice.file.name);
+  return `<div class="diarynoticebox">
+    <button type="button" class="diarynoticebtn" data-diary-notice-open>
+      <span class="rowicon" aria-hidden="true">📔</span>
+      <span>${escapeHTML(t("diaryAutoCreated", name))}</span>
+    </button>
+  </div>`;
 }
 
 function renderDraftWarning() {
@@ -1047,6 +1293,8 @@ function updateOpenDialogsLanguage() {
   if (version) version.remove();
   const theme = document.getElementById("themeDialog");
   if (theme) theme.remove();
+  const diarySettings = document.getElementById("diarySettingsDialog");
+  if (diarySettings) diarySettings.remove();
 }
 
 async function selectLanguage(language) {

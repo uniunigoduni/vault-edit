@@ -74,6 +74,22 @@ func (f *fakeClient) UpdateText(ctx context.Context, fileID, name, content strin
 	return meta, nil
 }
 
+func (f *fakeClient) MoveFolder(ctx context.Context, folderID, oldParentID, newParentID string) (core.FileMeta, error) {
+	meta, ok := f.files[folderID]
+	if !ok {
+		return core.FileMeta{}, ErrNotFound
+	}
+	siblings := f.children[oldParentID]
+	for i, sibling := range siblings {
+		if sibling.ID == folderID {
+			f.children[oldParentID] = append(siblings[:i], siblings[i+1:]...)
+			break
+		}
+	}
+	f.children[newParentID] = append(f.children[newParentID], meta)
+	return meta, nil
+}
+
 func (f *fakeClient) add(parentID string, meta core.FileMeta, content string) {
 	f.files[meta.ID] = meta
 	f.content[meta.ID] = content
