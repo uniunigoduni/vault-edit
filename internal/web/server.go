@@ -17,6 +17,7 @@ import (
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
 	"vaultedit/internal/core"
+	"vaultedit/internal/diary"
 	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/i18n"
@@ -121,6 +122,7 @@ type statusResponse struct {
 	Language          string                `json:"language"`
 	Languages         []i18n.Language       `json:"languages"`
 	Changelog         []runtime.ReleaseNote `json:"changelog"`
+	Diary             diary.Settings        `json:"diary"`
 }
 
 type selectVaultRequest struct {
@@ -177,6 +179,20 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+type diarySettingsResponse struct {
+	Settings diary.Settings `json:"settings"`
+}
+
+type diaryCreateResponse struct {
+	File     core.FileMeta `json:"file"`
+	ParentID string        `json:"parentId"`
+}
+
+type diaryNoticeResponse struct {
+	File     *core.FileMeta `json:"file"`
+	ParentID string         `json:"parentId,omitempty"`
+}
+
 type authCompleteRequest struct {
 	CallbackURL string `json:"callbackUrl"`
 	Code        string `json:"code"`
@@ -198,6 +214,11 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/draft", a.requireLogin(a.draft))
 	mux.HandleFunc("/api/draft/save", a.requireLogin(a.draftSave))
 	mux.HandleFunc("/api/folder", a.requireLogin(a.folder))
+	mux.HandleFunc("/api/diary/list", a.requireLogin(a.diaryList))
+	mux.HandleFunc("/api/diary/create-today", a.requireLogin(a.diaryCreateToday))
+	mux.HandleFunc("/api/diary/settings", a.requireLogin(a.diarySettingsHandler))
+	mux.HandleFunc("/api/diary/notice", a.requireLogin(a.diaryNotice))
+	mux.HandleFunc("/api/diary/notice/dismiss", a.requireLogin(a.diaryNoticeDismiss))
 	mux.HandleFunc("/api/theme", a.requireLogin(a.theme))
 	mux.HandleFunc("/api/language", a.requireLogin(a.language))
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
@@ -239,6 +260,11 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	diarySettings, err := a.app.DiarySettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	webAuthenticated := a.isAuthenticated(r)
 	if !webAuthenticated {
 		writeJSON(w, statusResponse{
@@ -253,6 +279,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 			Language:         language,
 			Languages:        i18n.Languages(),
 			Changelog:        runtime.Changelog,
+			Diary:            diarySettings,
 		})
 		return
 	}
@@ -279,6 +306,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		Language:          language,
 		Languages:         i18n.Languages(),
 		Changelog:         runtime.Changelog,
+		Diary:             diarySettings,
 	})
 }
 
@@ -651,6 +679,121 @@ func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, result)
+}
+
+func (a *apiServer) diaryList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	cfg, err := a.app.Config()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if cfg.VaultRootID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("vault rootが未設定です"))
+		return
+	}
+	settings, err := a.app.DiarySettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		a.writeAppError(w, http.StatusUnauthorized, err)
+		return
+	}
+	entries, err := diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
+	if err != nil {
+		a.writeAppError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, entries)
+}
+
+func (a *apiServer) diaryCreateToday(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	cfg, err := a.app.Config()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if cfg.VaultRootID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("vault rootが未設定です"))
+		return
+	}
+	settings, err := a.app.DiarySettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		a.writeAppError(w, http.StatusUnauthorized, err)
+		return
+	}
+	file, parentID, err := diary.CreateManualDiary(r.Context(), client, cfg.VaultRootID, settings)
+	if err != nil {
+		a.writeAppError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, diaryCreateResponse{File: file, ParentID: parentID})
+}
+
+func (a *apiServer) diaryNotice(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	file, parentID, ok := a.app.DiaryNotice()
+	if !ok {
+		writeJSON(w, diaryNoticeResponse{})
+		return
+	}
+	writeJSON(w, diaryNoticeResponse{File: &file, ParentID: parentID})
+}
+
+func (a *apiServer) diaryNoticeDismiss(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	a.app.ClearDiaryNotice()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *apiServer) diarySettingsHandler(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		settings, err := a.app.DiarySettings()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, diarySettingsResponse{Settings: settings})
+	case http.MethodPost:
+		var req diary.Settings
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		settings := diary.ValidSettings(req)
+		if err := a.app.SaveDiarySettings(settings); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if settings.Enabled {
+			a.app.RunDiaryTickNow()
+		}
+		writeJSON(w, diarySettingsResponse{Settings: settings})
+	default:
+		methodNotAllowed(w)
+	}
 }
 
 func (a *apiServer) theme(w http.ResponseWriter, r *http.Request) {

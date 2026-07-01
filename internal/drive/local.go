@@ -186,6 +186,33 @@ func (l *Local) CreateText(ctx context.Context, parentID, name, content string) 
 	return metaFor(l.root, full, info), nil
 }
 
+// MoveFolder relocates a folder (or file) under a new parent, mirroring the semantics of
+// Google's AddParents/RemoveParents on Files.Update. oldParentID is unused by the local
+// filesystem implementation (a plain os.Rename does not need to know the prior parent), but is
+// kept in the signature to match the drive.Client interface shared with Google.
+func (l *Local) MoveFolder(ctx context.Context, folderID, oldParentID, newParentID string) (core.FileMeta, error) {
+	full, err := l.resolve(folderID)
+	if err != nil {
+		return core.FileMeta{}, err
+	}
+	newParentDir, err := l.resolve(newParentID)
+	if err != nil {
+		return core.FileMeta{}, err
+	}
+	target := filepath.Join(newParentDir, filepath.Base(full))
+	if err := os.Rename(full, target); err != nil {
+		if os.IsNotExist(err) {
+			return core.FileMeta{}, ErrNotFound
+		}
+		return core.FileMeta{}, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return core.FileMeta{}, err
+	}
+	return metaFor(l.root, target, info), nil
+}
+
 func (l *Local) UpdateText(ctx context.Context, fileID, name, content string) (core.FileMeta, error) {
 	full, err := l.resolve(fileID)
 	if err != nil {

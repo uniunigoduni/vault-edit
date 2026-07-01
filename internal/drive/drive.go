@@ -25,6 +25,7 @@ type Client interface {
 	CreateFolder(ctx context.Context, parentID, name string) (core.FileMeta, error)
 	CreateText(ctx context.Context, parentID, name, content string) (core.FileMeta, error)
 	UpdateText(ctx context.Context, fileID, name, content string) (core.FileMeta, error)
+	MoveFolder(ctx context.Context, folderID, oldParentID, newParentID string) (core.FileMeta, error)
 }
 
 type Google struct {
@@ -128,6 +129,23 @@ func (g *Google) UpdateText(ctx context.Context, fileID, name, content string) (
 		Media(strings.NewReader(content), googleapi.ContentType("text/markdown; charset=utf-8")).
 		SupportsAllDrives(true).
 		Fields("id,name,mimeType,modifiedTime,md5Checksum,size,trashed").
+		Context(ctx).
+		Do()
+	if err != nil {
+		if isGoogleNotFound(err) {
+			return core.FileMeta{}, ErrNotFound
+		}
+		return core.FileMeta{}, err
+	}
+	return fromGoogleFile(file), nil
+}
+
+func (g *Google) MoveFolder(ctx context.Context, folderID, oldParentID, newParentID string) (core.FileMeta, error) {
+	file, err := g.service.Files.Update(folderID, &gdrive.File{}).
+		AddParents(newParentID).
+		RemoveParents(oldParentID).
+		SupportsAllDrives(true).
+		Fields("id,name,mimeType,modifiedTime,trashed").
 		Context(ctx).
 		Do()
 	if err != nil {

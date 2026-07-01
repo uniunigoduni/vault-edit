@@ -207,6 +207,25 @@ When the editor has unsaved changes, opening another file, navigating folders, g
 
 On mobile-sized screens, Explorer and Editor are separate views. On wider screens, they are shown together.
 
+## Instant Diary
+
+Instant Diary is a built-in feature that automatically creates and organizes daily diary files. **It is disabled by default.**
+
+Enable and configure it from the Web UI settings menu (⚙) via "📔 Instant Diary".
+
+- **Enable**: the toggle at the top of the dialog turns the feature on. While off, the background ticker does nothing and the diary icon is not shown in the topbar.
+- **Root folder**: the base folder where diaries are saved (default: `diary`).
+- **Template file**: an optional vault-relative path to a template file used for new diaries.
+
+Once enabled, the backend checks every 5 minutes for as long as the vault-edit process runs (even with no Web UI tab open) and:
+
+- Creates today's diary at `rootFolder/YYYY-MM/YYYY-MM-DD.md` if it doesn't exist yet (using the template file's content, if configured).
+- Archives old `YYYY-MM` folders from a previous year into `YYYY/YYYY-MM`.
+
+Enabling the feature also shows a 📔 icon in the topbar; clicking it opens the diary list view, with a divider between days. Rows open the same way as any other file in the existing Explorer/Editor. The "Create today's diary" button always creates a new file, appending a numbered suffix (e.g. `YYYY-MM-DD (2).md`) if one already exists for today.
+
+Statistics such as total character counts and streak days are not implemented, since computing them would require downloading every diary file's content from Google Drive on every view, which gets expensive as the diary grows.
+
 ## PWA
 
 The Web UI includes a PWA manifest and service worker.
