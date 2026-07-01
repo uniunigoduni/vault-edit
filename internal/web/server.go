@@ -217,6 +217,7 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/diary/list", a.requireLogin(a.diaryList))
 	mux.HandleFunc("/api/diary/create-today", a.requireLogin(a.diaryCreateToday))
 	mux.HandleFunc("/api/diary/settings", a.requireLogin(a.diarySettingsHandler))
+	mux.HandleFunc("/api/diary/folders", a.requireLogin(a.diaryFolders))
 	mux.HandleFunc("/api/diary/notice", a.requireLogin(a.diaryNotice))
 	mux.HandleFunc("/api/diary/notice/dismiss", a.requireLogin(a.diaryNoticeDismiss))
 	mux.HandleFunc("/api/theme", a.requireLogin(a.theme))
@@ -419,6 +420,40 @@ func (a *apiServer) vaultFolders(w http.ResponseWriter, r *http.Request) {
 	parentID := r.URL.Query().Get("parent")
 	if parentID == "" {
 		parentID = "root"
+	}
+	client, err := a.app.Drive(r.Context())
+	if err != nil {
+		a.writeAppError(w, http.StatusUnauthorized, err)
+		return
+	}
+	folders, err := client.ListFolders(r.Context(), parentID)
+	if err != nil {
+		a.writeAppError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, folders)
+}
+
+// diaryFolders lists subfolders for the Instant Diary root-folder picker. Unlike vaultFolders
+// (which browses all of Drive to pick a new vault root), this defaults to and is meant to be
+// browsed from the current vault root, since the diary root folder is always vault-relative.
+func (a *apiServer) diaryFolders(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	cfg, err := a.app.Config()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if cfg.VaultRootID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("vault rootが未設定です"))
+		return
+	}
+	parentID := r.URL.Query().Get("parent")
+	if parentID == "" {
+		parentID = cfg.VaultRootID
 	}
 	client, err := a.app.Drive(r.Context())
 	if err != nil {

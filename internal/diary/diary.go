@@ -20,6 +20,13 @@ import (
 
 const DefaultRootFolder = "diary"
 
+// VaultRootFolder is the sentinel RootFolder value meaning "the vault root itself", as opposed to
+// a subfolder. It is what the GUI folder picker stores when the user selects the vault root
+// instead of a subfolder, and is kept distinct from "" so ValidSettings can still tell an
+// unconfigured Settings zero-value (RootFolder == "") apart from an explicit choice of the vault
+// root.
+const VaultRootFolder = "."
+
 // Settings mirrors Instant Diary's settings.ts, minus the fields that don't translate to
 // vault-edit's single-pane Web UI (openStyle, autoOpenManagement, fontSize) or that were dropped
 // for cost reasons (simpleMode's stats page). Enabled is the vault-edit equivalent of
@@ -35,10 +42,16 @@ type Settings struct {
 // ValidSettings fills in defaults for empty fields, the same way internal/i18n.ValidLanguage
 // normalizes a possibly-empty stored language setting.
 func ValidSettings(s Settings) Settings {
-	if strings.TrimSpace(s.RootFolder) == "" {
-		s.RootFolder = DefaultRootFolder
+	trimmed := strings.Trim(strings.TrimSpace(s.RootFolder), "/")
+	if trimmed == "" {
+		trimmed = DefaultRootFolder
 	}
+	s.RootFolder = trimmed
 	return s
+}
+
+func isVaultRoot(rootFolder string) bool {
+	return rootFolder == VaultRootFolder
 }
 
 var (
@@ -51,7 +64,7 @@ var (
 // folder does not exist yet (nothing to archive).
 func ArchiveOldYearFolders(ctx context.Context, client drive.Client, vaultRootID string, settings Settings) error {
 	settings = ValidSettings(settings)
-	rootFolder, err := drive.ResolvePath(ctx, client, vaultRootID, settings.RootFolder)
+	rootFolder, err := resolveRootFolder(ctx, client, vaultRootID, settings.RootFolder)
 	if err != nil {
 		if err == drive.ErrNotFound {
 			return nil
@@ -153,6 +166,9 @@ func ensureMonthFolder(ctx context.Context, client drive.Client, vaultRootID str
 }
 
 func ensureRootFolder(ctx context.Context, client drive.Client, vaultRootID, rootFolder string) (core.FileMeta, error) {
+	if isVaultRoot(rootFolder) {
+		return core.FileMeta{ID: vaultRootID}, nil
+	}
 	parentID := vaultRootID
 	var current core.FileMeta
 	for _, segment := range strings.Split(strings.Trim(rootFolder, "/"), "/") {
@@ -167,6 +183,15 @@ func ensureRootFolder(ctx context.Context, client drive.Client, vaultRootID, roo
 		parentID = folder.ID
 	}
 	return current, nil
+}
+
+// resolveRootFolder resolves settings.RootFolder to the folder it names without creating
+// anything, treating VaultRootFolder as the vault root itself instead of a path to look up.
+func resolveRootFolder(ctx context.Context, client drive.Client, vaultRootID, rootFolder string) (core.FileMeta, error) {
+	if isVaultRoot(rootFolder) {
+		return core.FileMeta{ID: vaultRootID}, nil
+	}
+	return drive.ResolvePath(ctx, client, vaultRootID, rootFolder)
 }
 
 func loadTemplate(ctx context.Context, client drive.Client, vaultRootID, templateFile string) (string, error) {
@@ -202,7 +227,7 @@ type Entry struct {
 // error, if the root folder does not exist yet.
 func ListDiaryEntries(ctx context.Context, client drive.Client, vaultRootID string, settings Settings) ([]Entry, error) {
 	settings = ValidSettings(settings)
-	rootFolder, err := drive.ResolvePath(ctx, client, vaultRootID, settings.RootFolder)
+	rootFolder, err := resolveRootFolder(ctx, client, vaultRootID, settings.RootFolder)
 	if err != nil {
 		if err == drive.ErrNotFound {
 			return []Entry{}, nil
