@@ -10,6 +10,10 @@ vaultedit_data/
 **/auth_url.txt
 **/drafts.json
 
+# テスト動作確認モード (--test) のダミーストレージ/ダミー認証情報一式
+vault-edit_data_test/
+**/vault-edit_data_test/
+
 # Go build/test outputs
 .go-tmp/
 *.test
@@ -35,3 +39,6 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Scratch area for reference material not part of this project
+/ignore/

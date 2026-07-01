@@ -19,24 +19,54 @@ type App struct {
 	Auth   *auth.Manager
 	Drafts *draft.Store
 
-	mu      sync.RWMutex
-	drive   drive.Client
-	webURL  string
-	lanURLs []string
+	mu            sync.RWMutex
+	drive         drive.Client
+	driveFactory  func(ctx context.Context) (drive.Client, error)
+	authResetHook func() error
+	webURL        string
+	lanURLs       []string
 }
 
 func New(paths config.Paths) *App {
-	return &App{
+	app := &App{
 		Paths:  paths,
 		Auth:   auth.New(paths),
 		Drafts: draft.NewStore(paths.DraftsFile),
 	}
+	app.driveFactory = app.newGoogleDrive
+	return app
+}
+
+func (a *App) newGoogleDrive(ctx context.Context) (drive.Client, error) {
+	httpClient, err := a.Auth.HTTPClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return drive.NewGoogle(ctx, httpClient)
 }
 
 func (a *App) SetDriveForTest(client drive.Client) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.drive = client
+}
+
+// SetDriveFactory overrides how a Drive client is (re)created whenever the cached client is
+// empty (first use, or after ResetAuth/ResetVaultRoot). テスト動作確認モード uses this to keep
+// serving a local dummy client instead of ever going through real Google OAuth.
+func (a *App) SetDriveFactory(factory func(ctx context.Context) (drive.Client, error)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.driveFactory = factory
+}
+
+// SetAuthResetHook runs right after ResetAuth/ResetAuthAndVault delete token.json. テスト動作確認モード
+// uses this to immediately re-seed a dummy token.json so the UI does not get stuck on a
+// non-functional "please re-authenticate" screen after a test-mode reset.
+func (a *App) SetAuthResetHook(hook func() error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.authResetHook = hook
 }
 
 func (a *App) WebURL() string {
@@ -94,8 +124,15 @@ func (a *App) SaveWebSettings(settings config.WebSettings) error {
 func (a *App) ResetAuth() error {
 	a.mu.Lock()
 	a.drive = nil
+	hook := a.authResetHook
 	a.mu.Unlock()
-	return a.Paths.ResetAuth()
+	if err := a.Paths.ResetAuth(); err != nil {
+		return err
+	}
+	if hook != nil {
+		return hook()
+	}
+	return nil
 }
 
 func (a *App) ResetVaultRoot() error {
@@ -108,8 +145,15 @@ func (a *App) ResetVaultRoot() error {
 func (a *App) ResetAuthAndVault() error {
 	a.mu.Lock()
 	a.drive = nil
+	hook := a.authResetHook
 	a.mu.Unlock()
-	return a.Paths.ResetAuthAndVault()
+	if err := a.Paths.ResetAuthAndVault(); err != nil {
+		return err
+	}
+	if hook != nil {
+		return hook()
+	}
+	return nil
 }
 
 func (a *App) HandleAuthError(err error) error {
@@ -128,6 +172,7 @@ func (a *App) HandleAuthError(err error) error {
 func (a *App) Drive(ctx context.Context) (drive.Client, error) {
 	a.mu.RLock()
 	client := a.drive
+	factory := a.driveFactory
 	a.mu.RUnlock()
 	if client != nil {
 		return client, nil
@@ -138,16 +183,12 @@ func (a *App) Drive(ctx context.Context) (drive.Client, error) {
 	// the caller's ctx, preserving per-request cancellation where it is appropriate.
 	clientCtx := context.Background()
 
-	httpClient, err := a.Auth.HTTPClient(clientCtx)
-	if err != nil {
-		return nil, err
-	}
-	googleDrive, err := drive.NewGoogle(clientCtx, httpClient)
+	newClient, err := factory(clientCtx)
 	if err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
-	a.drive = googleDrive
+	a.drive = newClient
 	a.mu.Unlock()
-	return googleDrive, nil
+	return newClient, nil
 }

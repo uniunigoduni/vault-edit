@@ -6,7 +6,7 @@ Google Drive のフォルダを毎回読み直し、現在の内容を見なが�
 
 ## 主な機能
 
-- `vault-edit` コマンドはオプションなしで起動します。
+- `vault-edit` コマンドは `--test`（[テスト動作確認モード](#テスト動作確認モード)用）以外のオプションなしで起動します。
 - CLI 起動時に Web UI も同時に起動します。
 - Web UI はローカルネットワーク用URLだけを表示します。
 - Web UI は `18231` 番ポートを優先して使い、使用中なら `18232` から `18280` まで順に試します。
@@ -71,15 +71,28 @@ go build -o dist/vault-edit ./cmd/vaultedit
 .\dist\vault-edit.exe
 ```
 
-コマンドラインオプションはありません。引数を付けて起動すると終了します。
+コマンドラインオプションは `--test`（後述のテスト動作確認モード）以外ありません。それ以外の引数を付けて起動すると終了します。
 
 起動すると CLI 画面の上部に Web UI の URL と、Web UI ログインパスワードの保存場所が表示されます。
 
 systemd などTTYのない環境で起動した場合は、CLI/TUIを開かず、Web UIだけを起動して常駐します。この場合も Web UI URL とログインパスワードの保存場所は標準出力に表示され、`journalctl -u vault-edit` などで確認できます。
 
+## テスト動作確認モード
+
+```powershell
+.\dist\vault-edit.exe --test
+```
+
+`--test` を付けて起動すると、実際の Google Drive にも自分の `vault-edit_data/` にも一切触れない、動作確認専用のモードで起動します。
+
+- データはすべて実行ファイル横の `vault-edit_data_test/` に保存されます。通常の `vault-edit_data/` とは完全に別のフォルダで、引数なしの通常起動ではこのフォルダを一切読み書きしません。
+- 初回起動時にダミーのストレージフォルダ（サンプルの Markdown ファイルや非 Markdown ファイルを含む）を自動作成します。このダミーフォルダは、実際の Google Drive クライアントと同じインターフェースを実装したローカルファイルシステム版のダミーAPI経由で読み書きされるため、今後 Drive API 経由の新機能を追加しても、テストモード専用のモック追加なしにそのまま動作します。
+- Google OAuth 認証は完全にスキップされます。ダミーの `oauth_client.json` / `token.json` を自動生成して、認証済みの状態のまま Explorer 画面から使い始められます。Google への通信は一切発生しません。
+- ダミーフォルダはテストモード起動のたびに初期化されるわけではなく、前回の内容を引き継ぎます。再起動をまたいで編集が保存されるかも確認できます。最初からやり直したい場合は `vault-edit_data_test/` を削除してください。
+
 ## 初回セットアップ
 
-初回起動時は Google OAuth client JSON が必要です。
+以下は通常モード（テストモードではない起動）向けの手順です。初回起動時は Google OAuth client JSON が必要です。
 
 1. Google Cloud Console を開きます。
    https://console.cloud.google.com/

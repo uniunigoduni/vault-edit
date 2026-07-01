@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -10,29 +11,54 @@ import (
 	"golang.org/x/term"
 
 	"vaultedit/internal/config"
+	"vaultedit/internal/drive"
 	"vaultedit/internal/i18n"
 	"vaultedit/internal/runtime"
+	"vaultedit/internal/testmode"
 	"vaultedit/internal/tui"
 	"vaultedit/internal/web"
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		fmt.Fprintln(os.Stderr, "vault-edit はコマンドラインオプションに対応していません。")
+	testMode, err := parseArgs(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
 
-	paths, err := config.ResolvePaths()
+	var paths config.Paths
+	dataDirName := config.DataDirName
+	if testMode {
+		dataDirName = config.TestDataDirName
+		paths, err = config.ResolveTestPaths()
+	} else {
+		paths, err = config.ResolvePaths()
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "起動に失敗しました: %v\n", err)
 		os.Exit(1)
 	}
 	if err := paths.Ensure(); err != nil {
-		fmt.Fprintf(os.Stderr, "vault-edit_data を準備できません: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s を準備できません: %v\n", dataDirName, err)
 		os.Exit(1)
 	}
 
 	app := runtime.New(paths)
+	if testMode {
+		fmt.Println("テスト動作確認モードで起動しています。ダミーのストレージフォルダとダミーAPIを使い、OAuth認証はスキップします。")
+		localClient, err := testmode.Setup(paths)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "テスト動作確認モードの初期化に失敗しました: %v\n", err)
+			os.Exit(1)
+		}
+		app.SetDriveFactory(func(ctx context.Context) (drive.Client, error) {
+			return localClient, nil
+		})
+		app.SetAuthResetHook(func() error {
+			return testmode.RewriteDummyToken(paths)
+		})
+	}
+
 	webServer, err := web.Start(app)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Web UIを起動できません: %v\n", err)
@@ -50,6 +76,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "vault-editを終了しました: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// parseArgs recognizes exactly one optional flag, --test, which starts テスト動作確認モード
+// (test mode). Any other argument keeps the existing "no CLI options" behavior.
+func parseArgs(args []string) (testMode bool, err error) {
+	if len(args) == 0 {
+		return false, nil
+	}
+	if len(args) == 1 && args[0] == "--test" {
+		return true, nil
+	}
+	return false, fmt.Errorf("vault-edit で使えるコマンドラインオプションは --test だけです。")
 }
 
 func hasInteractiveTerminal() bool {
