@@ -22,6 +22,11 @@ import (
 // date rolled over, and vault-edit's ticker keeps running even with no browser tab open.
 const diaryTickInterval = 5 * time.Minute
 
+// diaryListRefreshTimeout bounds each background diary-list cache refresh (see
+// RefreshDiaryListCacheAsync) so a stalled Drive call can't wedge diaryListRefreshing true
+// forever and silently stop the cache from ever updating again.
+const diaryListRefreshTimeout = 2 * time.Minute
+
 const Version = "0.7.2"
 
 type App struct {
@@ -36,6 +41,10 @@ type App struct {
 	webURL        string
 	lanURLs       []string
 	diaryNotice   *diaryNotice
+
+	diaryListCache      []diary.Entry
+	diaryListCacheReady bool
+	diaryListRefreshing bool
 }
 
 // diaryNotice records the diary file the background ticker most recently auto-created, so the
@@ -146,7 +155,11 @@ func (a *App) SaveDiarySettings(diarySettings diary.Settings) error {
 		return err
 	}
 	settings.Diary = diarySettings
-	return a.SaveWebSettings(settings)
+	if err := a.SaveWebSettings(settings); err != nil {
+		return err
+	}
+	a.InvalidateDiaryListCache()
+	return nil
 }
 
 // StartDiaryTicker launches a background goroutine that periodically archives old diary year
@@ -201,6 +214,10 @@ func (a *App) runDiaryTick() {
 	}
 	if created {
 		a.SetDiaryNotice(file, parentID)
+		// Warm the list cache right away instead of just invalidating it, so the day's
+		// first Web UI visit after the date rolled over already gets a ready cache
+		// instead of triggering its own slow synchronous fetch.
+		a.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
 	}
 }
 
@@ -226,6 +243,71 @@ func (a *App) ClearDiaryNotice() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.diaryNotice = nil
+}
+
+// DiaryListCache returns the process-wide cached diary list, if one has been fetched since the
+// process started. Unlike a per-tab browser cache, this survives page reloads: it lives as long
+// as the vault-edit process does, so a reloaded tab still gets an instant response instead of
+// waiting on a fresh recursive Drive walk.
+func (a *App) DiaryListCache() ([]diary.Entry, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.diaryListCacheReady {
+		return nil, false
+	}
+	return a.diaryListCache, true
+}
+
+// SetDiaryListCache stores entries as the current diary list cache.
+func (a *App) SetDiaryListCache(entries []diary.Entry) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.diaryListCache = entries
+	a.diaryListCacheReady = true
+}
+
+// InvalidateDiaryListCache clears the diary list cache, forcing the next request to do a full
+// synchronous fetch instead of serving stale data. Called right after anything that changes what
+// the list should contain (a manually or automatically created diary file, a settings change),
+// so callers are not left looking at a list missing their own just-created file.
+func (a *App) InvalidateDiaryListCache() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.diaryListCache = nil
+	a.diaryListCacheReady = false
+}
+
+// RefreshDiaryListCacheAsync re-fetches the diary list in the background and updates the cache
+// for the next request to see, without making the current request wait on it. It is a no-op if a
+// refresh is already in flight, so repeated cache-hit requests (e.g. several browser tabs open to
+// the diary view) don't each start their own redundant recursive Drive walk.
+func (a *App) RefreshDiaryListCacheAsync(client drive.Client, vaultRootID string, settings diary.Settings) {
+	a.mu.Lock()
+	if a.diaryListRefreshing {
+		a.mu.Unlock()
+		return
+	}
+	a.diaryListRefreshing = true
+	a.mu.Unlock()
+
+	go func() {
+		defer func() {
+			a.mu.Lock()
+			a.diaryListRefreshing = false
+			a.mu.Unlock()
+		}()
+		// Bounded, not context.Background(), so a hung Drive call (network stall, silent
+		// retry loop) times out instead of leaving diaryListRefreshing stuck true forever,
+		// which would otherwise block every future refresh attempt from ever starting.
+		ctx, cancel := context.WithTimeout(context.Background(), diaryListRefreshTimeout)
+		defer cancel()
+		entries, err := diary.ListDiaryEntries(ctx, client, vaultRootID, settings)
+		if err != nil {
+			log.Printf("diary: background list refresh failed: %v", err)
+			return
+		}
+		a.SetDiaryListCache(entries)
+	}()
 }
 
 func (a *App) SaveVaultRoot(id, name string) error {
