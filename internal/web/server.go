@@ -740,11 +740,17 @@ func (a *apiServer) diaryList(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
+	if cached, ok := a.app.DiaryListCache(); ok {
+		a.app.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
+		writeJSON(w, cached)
+		return
+	}
 	entries, err := diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
 	if err != nil {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.app.SetDiaryListCache(entries)
 	writeJSON(w, entries)
 }
 
@@ -777,6 +783,7 @@ func (a *apiServer) diaryCreateToday(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.app.InvalidateDiaryListCache()
 	writeJSON(w, diaryCreateResponse{File: file, ParentID: parentID})
 }
 
