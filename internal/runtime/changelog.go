@@ -8,6 +8,13 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.7.2",
+		Date:    "2026-07-05",
+		Changes: []string{
+			"Instant Diary の一覧を開くとき、前回取得した一覧をまず表示し、裏側で最新の一覧を取得し直すようにしました。日記が増えて読み込みが遅くなっても、開いた直後から一覧を操作できます。",
+		},
+	},
+	{
 		Version: "0.7.1",
 		Date:    "2026-07-01",
 		Changes: []string{

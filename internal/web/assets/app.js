@@ -12,7 +12,9 @@ const state = {
   languageSaving: false,
   returnView: null,
   diarySettingsSaving: false,
-  diaryNotice: null
+  diaryNotice: null,
+  diaryEntriesCache: null,
+  diaryFetchSeq: 0
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
@@ -637,12 +639,27 @@ async function renderDiaryView(message = "") {
   showExplorerMode();
   state.returnView = renderDiaryView;
   setStatus(message || t("diaryViewTitle"));
-  let entries = [];
+  const mySeq = ++state.diaryFetchSeq;
+  if (state.diaryEntriesCache) {
+    renderDiaryRows(state.diaryEntriesCache);
+  }
+  let entries;
   try {
     entries = await api("/api/diary/list");
   } catch (err) {
-    setStatus(err.message || t("diaryListMissing"));
+    if (mySeq !== state.diaryFetchSeq) return;
+    if (!state.diaryEntriesCache) {
+      setStatus(err.message || t("diaryListMissing"));
+      renderDiaryRows([]);
+    }
+    return;
   }
+  state.diaryEntriesCache = entries;
+  if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView) return;
+  renderDiaryRows(entries);
+}
+
+function renderDiaryRows(entries) {
   const backRow = `<button class="row" data-action="back">${escapeHTML(t("diaryBackToExplorer"))}</button>`;
   const createRow = `<button class="row row-new-md" data-action="create-today">＋ ${escapeHTML(t("diaryCreateToday"))}</button>`;
   const rows = entries.map((entry, i) => `<button class="row row-md${entry.dayBoundary ? " diary-day-divider" : ""}" data-index="${i}" title="${escapeAttr(entry.file.name)}">
@@ -659,6 +676,7 @@ async function renderDiaryView(message = "") {
   els.list.querySelector('[data-action="create-today"]').addEventListener("click", async () => {
     await confirmUnsavedExit(async () => {
       const result = await api("/api/diary/create-today", { method: "POST" });
+      state.diaryEntriesCache = null;
       await openDiaryFile(result.file, result.parentId);
       setStatus(t("diaryCreated", result.file.name));
     });
