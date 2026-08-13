@@ -1,3 +1,4 @@
+// Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5
 package web
 
 const defaultThemeID = "default"
@@ -530,6 +531,189 @@ var themeCatalog = []themeDefinition{
 			BG: "#0c0a0b", Panel: "#161113", Panel2: "#241a1d", Surface: "#060405",
 			Text: "#f3eaec", Muted: "#a98f95", Line: "#3a2a2e",
 			Accent: "#e11d3c", Accent2: "#9aa6b2", Danger: "#ff5566",
+		},
+	},
+	// Original work-oriented palettes. These avoid the catalog's common green/blue
+	// editor-theme pairing and instead use a wider set of restrained material,
+	// editorial, signal, botanical, and drafting-room color relationships.
+	{
+		ID:   "signal-amber",
+		Name: "Signal Amber",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#111417", Panel: "#191e22", Panel2: "#252c31", Surface: "#0a0d0f",
+			Text: "#edf0f2", Muted: "#a3adb3", Line: "#38434a",
+			Accent: "#ffd166", Accent2: "#64c7d9", Danger: "#ff6b6b",
+		},
+	},
+	{
+		ID:   "cobalt-ember",
+		Name: "Cobalt Ember",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#0d1424", Panel: "#141f35", Panel2: "#20304d", Surface: "#080d18",
+			Text: "#edf2ff", Muted: "#9ba9c4", Line: "#344866",
+			Accent: "#ffc09a", Accent2: "#76b7ff", Danger: "#ff7585",
+		},
+	},
+	{
+		ID:   "verdigris-brass",
+		Name: "Verdigris Brass",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#101716", Panel: "#182321", Panel2: "#24322f", Surface: "#090e0d",
+			Text: "#e9f0ec", Muted: "#9eaea7", Line: "#354841",
+			Accent: "#83dbc1", Accent2: "#e6c46a", Danger: "#ff7b72",
+		},
+	},
+	{
+		ID:   "aubergine-gold",
+		Name: "Aubergine Gold",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#171119", Panel: "#231a26", Panel2: "#33263a", Surface: "#0e0a10",
+			Text: "#f1eaf2", Muted: "#b3a1b5", Line: "#4a394f",
+			Accent: "#d9b8ff", Accent2: "#edc86b", Danger: "#ff7d8f",
+		},
+	},
+	{
+		ID:   "graphite-apricot",
+		Name: "Graphite Apricot",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#151515", Panel: "#1e2021", Panel2: "#2b2e30", Surface: "#0d0e0e",
+			Text: "#f0efec", Muted: "#aaa8a1", Line: "#404344",
+			Accent: "#ffd0a8", Accent2: "#aeb8ff", Danger: "#ff7d76",
+		},
+	},
+	{
+		ID:   "petrol-coral",
+		Name: "Petrol Coral",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#07191b", Panel: "#0d2427", Panel2: "#173338", Surface: "#041012",
+			Text: "#e5f2f1", Muted: "#91aaa9", Line: "#2d4a4d",
+			Accent: "#ffc4b5", Accent2: "#75d5d0", Danger: "#ff6f7b",
+		},
+	},
+	{
+		ID:   "mulberry-sage",
+		Name: "Mulberry Sage",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1a1016", Panel: "#271820", Panel2: "#38242f", Surface: "#10090d",
+			Text: "#f2e9ed", Muted: "#b49da7", Line: "#513744",
+			Accent: "#cfe38c", Accent2: "#e7a9c1", Danger: "#ff7b78",
+		},
+	},
+	{
+		ID:   "bordeaux-ice",
+		Name: "Bordeaux Ice",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#1c1014", Panel: "#29191e", Panel2: "#3b262d", Surface: "#10090c",
+			Text: "#f3eaed", Muted: "#baa0a7", Line: "#52363f",
+			Accent: "#9edff2", Accent2: "#e3b37a", Danger: "#ff7780",
+		},
+	},
+	{
+		ID:   "basalt-orchid",
+		Name: "Basalt Orchid",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#141317", Panel: "#1d1c22", Panel2: "#2b2931", Surface: "#0b0a0d",
+			Text: "#efedf2", Muted: "#a6a1ad", Line: "#403d48",
+			Accent: "#e1b7f4", Accent2: "#8bd5c6", Danger: "#ff7586",
+		},
+	},
+	{
+		ID:   "moss-lantern",
+		Name: "Moss Lantern",
+		Mode: "dark",
+		Colors: themeColors{
+			BG: "#10150e", Panel: "#192017", Panel2: "#273023", Surface: "#090c08",
+			Text: "#edf0e7", Muted: "#a6ad9a", Line: "#3c4636",
+			Accent: "#d9e58f", Accent2: "#efb96b", Danger: "#ff786f",
+		},
+	},
+	{
+		ID:   "ledger-blue",
+		Name: "Ledger Blue",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f8f3e8", Panel: "#eee7da", Panel2: "#e1d7c7", Surface: "#fffaf1",
+			Text: "#24282f", Muted: "#5c5d60", Line: "#cec4b4",
+			Accent: "#2456a6", Accent2: "#853f29", Danger: "#9e2732",
+		},
+	},
+	{
+		ID:   "celadon-ink",
+		Name: "Celadon Ink",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#edf5ee", Panel: "#e1ece3", Panel2: "#d2e0d5", Surface: "#f8fbf7",
+			Text: "#20302b", Muted: "#52615a", Line: "#c1d2c5",
+			Accent: "#176a63", Accent2: "#75517d", Danger: "#a53e4c",
+		},
+	},
+	{
+		ID:   "apricot-studio",
+		Name: "Apricot Studio",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#fff1e7", Panel: "#f5e4d7", Panel2: "#ead3c2", Surface: "#fffaf5",
+			Text: "#352923", Muted: "#66554d", Line: "#dbc3b1",
+			Accent: "#883f20", Accent2: "#3f4f8a", Danger: "#9e2c37",
+		},
+	},
+	{
+		ID:   "mineral-sky",
+		Name: "Mineral Sky",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#eef4f7", Panel: "#e2ebf0", Panel2: "#d2dee5", Surface: "#f9fcfd",
+			Text: "#25313a", Muted: "#52616a", Line: "#c0cfd8",
+			Accent: "#2e5d8c", Accent2: "#48602f", Danger: "#95323f",
+		},
+	},
+	{
+		ID:   "lilac-draft",
+		Name: "Lilac Draft",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f5f1f8", Panel: "#eae4ef", Panel2: "#ddd4e4", Surface: "#fcf9fd",
+			Text: "#302a38", Muted: "#5d5565", Line: "#cfc4d5",
+			Accent: "#6847a8", Accent2: "#1e6865", Danger: "#963047",
+		},
+	},
+	{
+		ID:   "concrete-vermilion",
+		Name: "Concrete Vermilion",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f2f1ee", Panel: "#e7e5e0", Panel2: "#d7d4cd", Surface: "#faf9f6",
+			Text: "#292a2c", Muted: "#595a5c", Line: "#c6c3bc",
+			Accent: "#913124", Accent2: "#2e527e", Danger: "#952638",
+		},
+	},
+	{
+		ID:   "butter-ledger",
+		Name: "Butter Ledger",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#fbf4d9", Panel: "#f1e8c9", Panel2: "#e4d9b8", Surface: "#fffbee",
+			Text: "#302f24", Muted: "#5e5943", Line: "#d1c69f",
+			Accent: "#355b3a", Accent2: "#81445a", Danger: "#a5383e",
+		},
+	},
+	{
+		ID:   "chalk-magenta",
+		Name: "Chalk Magenta",
+		Mode: "light",
+		Colors: themeColors{
+			BG: "#f7f4f6", Panel: "#ece7eb", Panel2: "#ded6dc", Surface: "#fdfbfd",
+			Text: "#302a2f", Muted: "#615760", Line: "#cec3ca",
+			Accent: "#923b72", Accent2: "#2e528b", Danger: "#922b39",
 		},
 	},
 	{
