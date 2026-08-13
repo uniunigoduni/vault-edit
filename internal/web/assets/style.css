@@ -837,8 +837,20 @@ body.setup-mode .contentpane {
   outline-offset: 2px;
 }
 
-.diary-day-divider {
-  border-bottom: 2px solid var(--accent);
+.diary-row:not(.diary-day-divider) {
+  position: relative;
+  border-bottom-color: transparent;
+}
+
+.diary-row:not(.diary-day-divider)::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--line) 0 6px, transparent 6px 14px);
+  pointer-events: none;
 }
 
 .diaryempty {

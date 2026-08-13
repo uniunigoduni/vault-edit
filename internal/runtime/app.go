@@ -27,7 +27,7 @@ const diaryTickInterval = 5 * time.Minute
 // forever and silently stop the cache from ever updating again.
 const diaryListRefreshTimeout = 2 * time.Minute
 
-const Version = "0.7.2"
+const Version = "0.7.3"
 
 type App struct {
 	Paths  config.Paths

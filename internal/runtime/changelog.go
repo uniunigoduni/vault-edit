@@ -8,6 +8,16 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.7.3",
+		Date:    "2026-08-14",
+		Changes: []string{
+			"Instant Diary の一覧で、同じ日の日記間を細い破線、日付が変わる箇所を通常の実線で表示するようにしました。",
+			"Web UI でファイルを編集中でも、エディタを閉じずにExplorerのフォルダ移動やフォルダ作成、Instant Diary一覧との切り替えができるようにしました。別のMarkdownを開く場合は、これまでどおり未保存の変更を確認します。",
+			"編集中のファイル自身の復旧用ドラフトはExplorerの未保存通知から除外し、ほかのドラフトだけを通知するようにしました。",
+			"Instant Diary で「今日の日記を作成」したあと、作成した日記を開いたまま一覧を最新の状態へ更新するようにしました。",
+		},
+	},
+	{
 		Version: "0.7.2",
 		Date:    "2026-07-05",
 		Changes: []string{

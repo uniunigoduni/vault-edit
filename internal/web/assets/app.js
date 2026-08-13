@@ -286,7 +286,7 @@ els.theme.addEventListener("click", () => {
 });
 
 els.diary.addEventListener("click", () => {
-  confirmUnsavedExit(renderDiaryView);
+  renderDiaryView();
 });
 
 els.diarySettings.addEventListener("click", () => {
@@ -493,7 +493,8 @@ async function renderVaultPicker(path) {
 }
 
 async function renderExplorer(message = "") {
-  showExplorerMode();
+  const preserveEditor = !!state.editor;
+  if (!preserveEditor) showExplorerMode();
   state.returnView = null;
   const current = state.path[state.path.length - 1];
   const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
@@ -514,26 +515,33 @@ async function renderExplorer(message = "") {
     </button>`;
   });
   els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDiaryNotice()}${renderDraftWarning()}`;
-  renderEmptyEditorPane();
+  if (!preserveEditor) renderEmptyEditorPane();
   els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
+      const entry = entries[Number(row.dataset.index)];
+      if (entry.kind === "parent") {
+        state.path.pop();
+        await renderExplorer();
+        return;
+      }
+      if (entry.kind === "folder") {
+        state.path.push({ id: entry.file.id, name: entry.file.name });
+        await renderExplorer();
+        return;
+      }
+      if (entry.kind === "new-folder") {
+        const name = prompt(t("promptFolderName"));
+        if (!name) return;
+        const result = await api("/api/folder", {
+          method: "POST",
+          body: JSON.stringify({ parentId: current.id, name })
+        });
+        await renderExplorer(t("folderCreated", result.name));
+        return;
+      }
+      if (entry.kind === "other") return;
       await confirmUnsavedExit(async () => {
-        const entry = entries[Number(row.dataset.index)];
-        if (entry.kind === "parent") {
-          state.path.pop();
-          await renderExplorer();
-        } else if (entry.kind === "folder") {
-          state.path.push({ id: entry.file.id, name: entry.file.name });
-          await renderExplorer();
-        } else if (entry.kind === "new-folder") {
-          const name = prompt(t("promptFolderName"));
-          if (!name) return;
-          const result = await api("/api/folder", {
-            method: "POST",
-            body: JSON.stringify({ parentId: current.id, name })
-          });
-          await renderExplorer(t("folderCreated", result.name));
-        } else if (entry.kind === "new-md") {
+        if (entry.kind === "new-md") {
           renderEditor({ name: "untitled.md", content: "", snapshot: null, parentId: current.id, isNew: true });
         } else if (entry.kind === "md") {
           setStatus(t("loadingFile", entry.file.name));
@@ -636,7 +644,8 @@ function updateDiaryButtonVisibility() {
 }
 
 async function renderDiaryView(message = "") {
-  showExplorerMode();
+  const preserveEditor = !!state.editor;
+  if (!preserveEditor) showExplorerMode();
   state.returnView = renderDiaryView;
   setStatus(message || t("diaryViewTitle"));
   const mySeq = ++state.diaryFetchSeq;
@@ -660,25 +669,25 @@ async function renderDiaryView(message = "") {
 }
 
 function renderDiaryRows(entries) {
+  const preserveEditor = !!state.editor;
   const backRow = `<button class="row" data-action="back">${escapeHTML(t("diaryBackToExplorer"))}</button>`;
   const createRow = `<button class="row row-new-md" data-action="create-today">＋ ${escapeHTML(t("diaryCreateToday"))}</button>`;
-  const rows = entries.map((entry, i) => `<button class="row row-md${entry.dayBoundary ? " diary-day-divider" : ""}" data-index="${i}" title="${escapeAttr(entry.file.name)}">
+  const rows = entries.map((entry, i) => `<button class="row row-md diary-row${entry.dayBoundary ? " diary-day-divider" : ""}" data-index="${i}" title="${escapeAttr(entry.file.name)}">
       <span class="rowicon" aria-hidden="true">📝</span>
       <span class="rowlabel rowlabel-full">${escapeHTML(entry.file.name)}</span>
       <span class="rowlabel rowlabel-compact">${escapeHTML(entry.file.name)}</span>
     </button>`);
   const emptyNotice = entries.length ? "" : `<p class="diaryempty">${escapeHTML(t("diaryEmpty"))}</p>`;
   els.list.innerHTML = `${backRow}${createRow}${emptyNotice}${rows.join("")}`;
-  renderEmptyEditorPane();
+  if (!preserveEditor) renderEmptyEditorPane();
   els.list.querySelector('[data-action="back"]').addEventListener("click", async () => {
-    await confirmUnsavedExit(renderExplorer);
+    await renderExplorer();
   });
   els.list.querySelector('[data-action="create-today"]').addEventListener("click", async () => {
     await confirmUnsavedExit(async () => {
       const result = await api("/api/diary/create-today", { method: "POST" });
-      state.diaryEntriesCache = null;
       await openDiaryFile(result.file, result.parentId);
-      setStatus(t("diaryCreated", result.file.name));
+      await renderDiaryView(t("diaryCreated", result.file.name));
     });
   });
   els.list.querySelectorAll("[data-index]").forEach(row => {
@@ -1245,15 +1254,18 @@ function renderDiaryNotice() {
 }
 
 function renderDraftWarning() {
-  if (!state.drafts.length) return "";
-  const hasChanged = state.drafts.some(draft => draft.snapshot);
-  const hasNew = state.drafts.some(draft => !draft.snapshot);
+  const drafts = state.editor
+    ? state.drafts.filter(draft => draft.id !== state.editor.draftId)
+    : state.drafts;
+  if (!drafts.length) return "";
+  const hasChanged = drafts.some(draft => draft.snapshot);
+  const hasNew = drafts.some(draft => !draft.snapshot);
   const title = hasChanged && hasNew
     ? t("draftBoth")
     : hasNew
       ? t("draftNew")
       : t("draftChanged");
-  const items = state.drafts.map(draft => `<div class="draftitem">
+  const items = drafts.map(draft => `<div class="draftitem">
     <div>
       <strong>${escapeHTML(displayMarkdownName(draft.name))}</strong>
     </div>
