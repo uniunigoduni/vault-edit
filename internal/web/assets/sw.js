@@ -1,10 +1,10 @@
-const CACHE_NAME = "vault-edit-pwa-v23";
+const CACHE_NAME = "vault-edit-pwa-v27";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
-  "/style.css?v=language-1",
-  "/codemirror.bundle.js?v=language-1",
-  "/app.js?v=language-1",
+  "/style.css?v=diary-refresh-1",
+  "/codemirror.bundle.js?v=diary-refresh-1",
+  "/app.js?v=diary-refresh-1",
   "/manifest.json",
   "/icon.svg"
 ];
