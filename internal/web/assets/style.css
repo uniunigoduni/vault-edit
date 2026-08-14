@@ -1141,7 +1141,7 @@ body.font-dragging {
   width: min(760px, 100%);
   max-height: min(720px, calc(100vh - 32px));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 12px;
 }
 
@@ -1154,6 +1154,40 @@ body.font-dragging {
 
 .themehead h2 {
   flex: 1;
+}
+
+.thememodebar {
+  width: min(320px, 100%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  justify-self: center;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.thememodebar button {
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.thememodebar button:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.thememodebar button.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 3px 12px var(--accent-soft);
 }
 
 .themelist {

@@ -60,6 +60,33 @@ func TestOriginalThemePalettes(t *testing.T) {
 	}
 }
 
+func TestThemeModeFilterAssets(t *testing.T) {
+	appBytes, err := embeddedAssets.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+	app := string(appBytes)
+	for _, fragment := range []string{
+		`data-theme-mode="light"`,
+		`data-theme-mode="dark"`,
+		`themes().filter(theme => theme.mode === mode)`,
+		`currentTheme()?.mode === "light"`,
+	} {
+		if !strings.Contains(app, fragment) {
+			t.Errorf("theme mode filter is missing %q", fragment)
+		}
+	}
+
+	styleBytes, err := embeddedAssets.ReadFile("assets/style.css")
+	if err != nil {
+		t.Fatalf("read style.css: %v", err)
+	}
+	style := string(styleBytes)
+	if !strings.Contains(style, `.thememodebar`) || !strings.Contains(style, `.thememodebar button.active`) {
+		t.Fatal("theme mode filter styles are missing")
+	}
+}
+
 func assertThemeContrast(t *testing.T, theme themeDefinition) {
 	t.Helper()
 	backgrounds := []struct {

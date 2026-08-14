@@ -9,6 +9,7 @@ const state = {
   pendingRequests: 0,
   unsavedExit: null,
   themeSaving: false,
+  themeModeFilter: "dark",
   languageSaving: false,
   returnView: null,
   diarySettingsSaving: false,
@@ -77,6 +78,7 @@ const text = {
     fontApply: "適用",
     fontSaved: "フォント設定を保存しました",
     theme: "テーマ選択",
+    themeModeLabel: "テーマの明暗",
     logout: "ログアウト",
     resetOAuth: "OAuthをリセット",
     resetVault: "ルートフォルダをリセット",
@@ -183,6 +185,7 @@ const text = {
     fontApply: "Apply",
     fontSaved: "Font settings saved",
     theme: "Theme",
+    themeModeLabel: "Theme mode",
     logout: "Logout",
     resetOAuth: "Reset OAuth",
     resetVault: "Reset root folder",
@@ -1733,6 +1736,7 @@ function showThemeDialog() {
     return;
   }
   const dialog = ensureThemeDialog();
+  state.themeModeFilter = currentTheme()?.mode === "light" ? "light" : "dark";
   renderThemeChoices(dialog);
   dialog.classList.remove("hidden");
   document.body.classList.add("modal-open");
@@ -1751,10 +1755,21 @@ function ensureThemeDialog() {
       <h2 id="themeTitle">${escapeHTML(t("themeTitle"))}</h2>
       <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-theme-close>×</button>
     </div>
+    <div class="thememodebar" role="group" aria-label="${escapeAttr(t("themeModeLabel"))}">
+      <button type="button" data-theme-mode="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-mode="dark" aria-pressed="true">Dark</button>
+    </div>
     <div class="themelist" data-theme-list></div>
     <div class="modalstatus" data-theme-status></div>
   </section>`;
   dialog.addEventListener("click", event => {
+    const modeButton = event.target.closest("[data-theme-mode]");
+    if (modeButton && !state.themeSaving) {
+      state.themeModeFilter = modeButton.dataset.themeMode === "light" ? "light" : "dark";
+      renderThemeChoices(dialog);
+      dialog.querySelector(`[data-theme-mode="${state.themeModeFilter}"]`)?.focus();
+      return;
+    }
     if (!event.target.closest("[data-theme-close]") || state.themeSaving) return;
     closeThemeDialog();
   });
@@ -1769,8 +1784,14 @@ function ensureThemeDialog() {
 
 function renderThemeChoices(dialog) {
   const activeID = activeThemeID();
+  const mode = state.themeModeFilter === "light" ? "light" : "dark";
+  dialog.querySelectorAll("[data-theme-mode]").forEach(button => {
+    const selected = button.dataset.themeMode === mode;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
   const list = dialog.querySelector("[data-theme-list]");
-  list.innerHTML = themes().map(theme => {
+  list.innerHTML = themes().filter(theme => theme.mode === mode).map(theme => {
     const colors = theme.colors || {};
     const selected = theme.id === activeID;
     const sampleStyle = [
