@@ -1,4 +1,4 @@
-const CACHE_NAME = "vault-edit-pwa-v34";
+const CACHE_NAME = "vault-edit-pwa-v35";
 const FONT_CACHE_NAME = "vault-edit-fonts-v1";
 const STATIC_ASSETS = [
   "/",
@@ -8,8 +8,8 @@ const STATIC_ASSETS = [
   "/codemirror.bundle.js?v=font-stack-1",
   "/scrollbars.js?v=overlay-1",
   "/app.js?v=theme-mode-1",
-  "/manifest.json",
-  "/icon.svg"
+  "/manifest.json?v=icon-v2",
+  "/icon-v2.svg"
 ];
 
 self.addEventListener("install", event => {
