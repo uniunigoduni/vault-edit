@@ -16,7 +16,8 @@ const state = {
   diaryEntriesCache: null,
   diaryFetchSeq: 0,
   fontDialogOrder: null,
-  fontDrag: null
+  fontDrag: null,
+  fontSaving: false
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
@@ -290,7 +291,7 @@ const els = {
   urlLine: document.getElementById("urlLine")
 };
 
-applyFontStack(loadFontStack());
+applyFontStack(loadLegacyFontStack());
 applySidebarWidth(loadSidebarWidth());
 
 mobileQuery.addEventListener("change", () => {
@@ -428,6 +429,7 @@ async function boot() {
     state.status = await api("/api/status");
     applyLanguageFromStatus();
     applyThemeFromStatus();
+    await syncFontStackFromStatus();
     els.version.textContent = state.status.version;
     els.version.setAttribute("aria-label", `${t("versionLabel")} ${state.status.version}`);
     renderHeaderURL();
@@ -1898,7 +1900,7 @@ function migratedFontStack(choice) {
   return normalizeFontStack(["shippori-mincho", "noto-serif-jp", "system"]);
 }
 
-function loadFontStack() {
+function loadLegacyFontStack() {
   try {
     const saved = localStorage.getItem(fontStackStorageKey);
     if (saved) return normalizeFontStack(JSON.parse(saved));
@@ -1911,14 +1913,47 @@ function loadFontStack() {
   }
 }
 
-function saveFontStack(order) {
-  const next = normalizeFontStack(order);
+function clearLegacyFontStack() {
   try {
-    localStorage.setItem(fontStackStorageKey, JSON.stringify(next));
+    localStorage.removeItem(fontStackStorageKey);
     localStorage.removeItem(fontStorageKey);
   } catch {}
-  applyFontStack(next);
-  return next;
+}
+
+function fontStackFromStatus() {
+  const stack = state.status?.fontStack;
+  return Array.isArray(stack) && stack.length > 0 ? normalizeFontStack(stack) : null;
+}
+
+function loadFontStack() {
+  return fontStackFromStatus() || loadLegacyFontStack();
+}
+
+async function syncFontStackFromStatus() {
+  const configured = fontStackFromStatus();
+  if (configured) {
+    applyFontStack(configured);
+    clearLegacyFontStack();
+    return;
+  }
+  const migrated = loadLegacyFontStack();
+  applyFontStack(migrated);
+  if (!state.status?.webAuthenticated) return;
+  try {
+    const result = await api("/api/font", { method: "POST", body: JSON.stringify({ fontStack: migrated }) });
+    state.status.fontStack = normalizeFontStack(result.fontStack);
+    applyFontStack(state.status.fontStack);
+    clearLegacyFontStack();
+  } catch {}
+}
+
+async function saveFontStack(order) {
+  const next = normalizeFontStack(order);
+  const result = await api("/api/font", { method: "POST", body: JSON.stringify({ fontStack: next }) });
+  state.status.fontStack = normalizeFontStack(result.fontStack);
+  clearLegacyFontStack();
+  applyFontStack(state.status.fontStack);
+  return state.status.fontStack;
 }
 
 function fontFamilyValue(order) {
@@ -1947,7 +1982,7 @@ function ensureFontDialog() {
   dialog = document.createElement("div");
   dialog.id = "fontDialog";
   dialog.className = "modal hidden";
-  dialog.addEventListener("click", event => {
+  dialog.addEventListener("click", async event => {
     const close = event.target.closest("[data-font-close]");
     if (close) {
       closeFontDialog();
@@ -1960,9 +1995,19 @@ function ensureFontDialog() {
       return;
     }
     if (event.target.closest("[data-font-apply]")) {
-      state.fontDialogOrder = saveFontStack(state.fontDialogOrder);
-      closeFontDialog();
-      setStatus(t("fontSaved"));
+      if (state.fontSaving) return;
+      const previous = loadFontStack();
+      state.fontSaving = true;
+      try {
+        state.fontDialogOrder = await saveFontStack(state.fontDialogOrder);
+        closeFontDialog();
+        setStatus(t("fontSaved"));
+      } catch (err) {
+        applyFontStack(previous);
+        setStatus(err.message);
+      } finally {
+        state.fontSaving = false;
+      }
       return;
     }
     const move = event.target.closest("[data-font-move]");
