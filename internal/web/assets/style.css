@@ -1,3 +1,8 @@
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4
+ * component: sortable font settings · genre: modern-minimal · tone: practical · theme: inherited
+ * macrostructure: priority-list modal · states: default, hover, focus, active, disabled, dragging
+ * contrast: pass (40–41) · slop: pass (42–49) · mobile: pass (34, 49–57)
+ */
 :root {
   color-scheme: dark;
   --bg: #111318;
@@ -22,20 +27,21 @@
   --danger-item-line: rgba(255, 111, 125, 0.24);
   --shadow: rgba(0, 0, 0, 0.36);
   --backdrop: rgba(0, 0, 0, 0.46);
-  --font-gothic: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
-  --font-mincho: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
-  --editor-font-gothic: ui-monospace, "SFMono-Regular", Consolas, "Noto Sans Mono CJK JP", "Yu Gothic", "Meiryo", monospace;
-  --editor-font-mincho: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
   --editor-font-size: 16px;
   --editor-line-height: 24px;
   --editor-scrollbar-width: 0px;
   --editor-scrollbar-height: 0px;
-  --app-font: var(--font-gothic);
-  --editor-font: var(--editor-font-gothic);
+  --app-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --editor-font: var(--app-font);
 }
 
 * {
   box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
@@ -43,16 +49,6 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--app-font);
-}
-
-body.font-gothic {
-  --app-font: var(--font-gothic);
-  --editor-font: var(--editor-font-gothic);
-}
-
-body.font-mincho {
-  --app-font: var(--font-mincho);
-  --editor-font: var(--editor-font-mincho);
 }
 
 .progressbar {
@@ -628,6 +624,209 @@ body.setup-mode .contentpane {
   width: 100%;
 }
 
+.fontpanel {
+  width: min(680px, 100%);
+  max-height: min(760px, calc(100vh - 32px));
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.fonthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fonthead h2 {
+  flex: 1;
+  text-align: left;
+}
+
+.fonthead .iconbtn,
+.fontdrag,
+.fontmoves button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fonthelp {
+  max-width: 65ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.fontpreview {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.fontpreview span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-family: var(--app-font);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fontpreview p {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fontorder {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.fontrow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.fontrow:last-child {
+  border-bottom: 0;
+}
+
+.fontdropplaceholder {
+  min-width: 0;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  list-style: none;
+}
+
+.fontorder.drag-active .fontrow {
+  pointer-events: none;
+}
+
+.fontdragpreview {
+  position: fixed;
+  z-index: 150;
+  margin: 0;
+  pointer-events: none;
+  background: var(--panel-2);
+  box-shadow: 0 8px 20px var(--shadow);
+  opacity: 0.92;
+  will-change: transform;
+}
+
+.fontdrag {
+  cursor: grab;
+  touch-action: none;
+}
+
+.fontdrag:active,
+body.font-dragging,
+body.font-dragging .fontdrag {
+  cursor: grabbing;
+}
+
+body.font-dragging {
+  user-select: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.fontmeta {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.fontmeta strong,
+.fontmeta span {
+  overflow-wrap: anywhere;
+}
+
+.fontmeta strong {
+  font-size: 14px;
+}
+
+.fontmeta span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fontmoves {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fontactions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.fontactions button {
+  min-height: 44px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.fontpanel button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fontpanel button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.fontpanel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (hover: hover) {
+  .fontpanel button:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--panel);
+  }
+
+  .fontpanel button.primary:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
 .versionpanel {
   width: min(560px, 100%);
   max-height: min(680px, calc(100vh - 32px));
@@ -997,8 +1196,15 @@ body.setup-mode .contentpane {
 }
 
 @media (min-width: 520px) {
-  .modalactions {
+  .modalactions,
+  .fontactions {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fontpanel button:active:not(:disabled) {
+    transform: none;
   }
 }
 

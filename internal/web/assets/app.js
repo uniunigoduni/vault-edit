@@ -14,13 +14,39 @@ const state = {
   diarySettingsSaving: false,
   diaryNotice: null,
   diaryEntriesCache: null,
-  diaryFetchSeq: 0
+  diaryFetchSeq: 0,
+  fontDialogOrder: null,
+  fontDrag: null
 };
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
+const fontStackStorageKey = "vault-edit-font-stack-v1";
 const sidebarWidthStorageKey = "vault-edit-sidebar-width";
-const fontChoices = new Set(["gothic", "mincho"]);
-const defaultFontChoice = "gothic";
+const fontCatalog = [
+  { id: "system", name: "System", family: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif', source: "system" },
+  { id: "noto-sans-mono", name: "Noto Sans Mono", family: '"Vault Noto Sans Mono"', source: "bundled" },
+  { id: "shippori-mincho", name: "しっぽり明朝", family: '"Vault Shippori Mincho"', source: "bundled" },
+  { id: "noto-sans-jp", name: "Noto Sans JP", family: '"Vault Noto Sans JP"', source: "bundled" },
+  { id: "noto-serif-jp", name: "Noto Serif JP", family: '"Vault Noto Serif JP"', source: "bundled" },
+  { id: "zen-kaku-gothic-new", name: "Zen Kaku Gothic New", family: '"Vault Zen Kaku Gothic New"', source: "bundled" },
+  { id: "zen-maru-gothic", name: "Zen Maru Gothic", family: '"Vault Zen Maru Gothic"', source: "bundled" },
+  { id: "zen-old-mincho", name: "Zen Old Mincho", family: '"Vault Zen Old Mincho"', source: "bundled" },
+  { id: "kh-dot-akihabara-16", name: "KH Dot Akihabara 16", family: '"Vault KH Dot Akihabara 16"', source: "dot" },
+  { id: "kh-dot-dougenzaka-12", name: "KH Dot Dougenzaka 12", family: '"Vault KH Dot Dougenzaka 12"', source: "dot" },
+  { id: "kh-dot-dougenzaka-16", name: "KH Dot Dougenzaka 16", family: '"Vault KH Dot Dougenzaka 16"', source: "dot" },
+  { id: "kh-dot-hatchoubori-16", name: "KH Dot Hatchoubori 16", family: '"Vault KH Dot Hatchoubori 16"', source: "dot" },
+  { id: "kh-dot-kabutochou-16", name: "KH Dot Kabutochou 16", family: '"Vault KH Dot Kabutochou 16"', source: "dot" },
+  { id: "kh-dot-kagurazaka-12", name: "KH Dot Kagurazaka 12", family: '"Vault KH Dot Kagurazaka 12"', source: "dot" },
+  { id: "kh-dot-kagurazaka-16", name: "KH Dot Kagurazaka 16", family: '"Vault KH Dot Kagurazaka 16"', source: "dot" },
+  { id: "kh-dot-kodenmachou-12", name: "KH Dot Kodenmachou 12", family: '"Vault KH Dot Kodenmachou 12"', source: "dot" },
+  { id: "kh-dot-kodenmachou-12-ki", name: "KH Dot Kodenmachou 12 Ki", family: '"Vault KH Dot Kodenmachou 12 Ki"', source: "dot" },
+  { id: "kh-dot-kodenmachou-12-ko", name: "KH Dot Kodenmachou 12 Ko", family: '"Vault KH Dot Kodenmachou 12 Ko"', source: "dot" },
+  { id: "kh-dot-kodenmachou-16", name: "KH Dot Kodenmachou 16", family: '"Vault KH Dot Kodenmachou 16"', source: "dot" },
+  { id: "kh-dot-kodenmachou-16-ki", name: "KH Dot Kodenmachou 16 Ki", family: '"Vault KH Dot Kodenmachou 16 Ki"', source: "dot" },
+  { id: "kh-dot-ningyouchou-16", name: "KH Dot Ningyouchou 16", family: '"Vault KH Dot Ningyouchou 16"', source: "dot" }
+];
+const fontCatalogByID = new Map(fontCatalog.map(font => [font.id, font]));
+const defaultFontStack = fontCatalog.map(font => font.id);
 const defaultThemeID = "default";
 const defaultLanguage = "ja";
 const languageChoices = new Set(["ja", "en"]);
@@ -32,9 +58,23 @@ const text = {
   ja: {
     versionLabel: "変更履歴",
     settings: "設定",
-    font: "フォント",
-    gothic: "ゴシック",
-    mincho: "明朝",
+    font: "フォント設定",
+    fontTitle: "フォント設定",
+    fontHelp: "上にあるフォントほど優先されます。つまみをドラッグするか、矢印ボタンで並べ替えてください。Shiftを押しながら矢印ボタンをクリックすると、先頭または末尾へ移動します。",
+    fontPreviewLabel: "プレビュー",
+    fontPreviewText: "今日は vault-edit で Markdown 123 を編集します。",
+    fontSystem: "システムフォント",
+    fontBundled: "同梱フォント",
+    fontDot: "同梱ドットフォント",
+    fontMove: name => `${name}を並べ替え`,
+    fontMoveUp: name => `${name}を上へ移動（Shift+クリックで先頭へ）`,
+    fontMoveDown: name => `${name}を下へ移動（Shift+クリックで末尾へ）`,
+    fontDragStarted: name => `${name}を移動中です`,
+    fontDragPosition: (name, position, count) => `${name}の移動先は${count}件中${position}番目です`,
+    fontDragDropped: (name, position) => `${name}を${position}番目に移動しました`,
+    fontReset: "初期順序に戻す",
+    fontApply: "適用",
+    fontSaved: "フォント設定を保存しました",
     theme: "テーマ選択",
     logout: "ログアウト",
     resetOAuth: "OAuthをリセット",
@@ -124,9 +164,23 @@ const text = {
   en: {
     versionLabel: "Changelog",
     settings: "Settings",
-    font: "Font",
-    gothic: "Gothic",
-    mincho: "Mincho",
+    font: "Font settings",
+    fontTitle: "Font settings",
+    fontHelp: "Fonts higher in the list take priority. Drag a handle or use the arrow buttons to reorder them. Shift-click an arrow to move a font to the first or last position.",
+    fontPreviewLabel: "Preview",
+    fontPreviewText: "Editing Markdown 123 in vault-edit today. 日本語も表示します。",
+    fontSystem: "System font",
+    fontBundled: "Bundled font",
+    fontDot: "Bundled dot font",
+    fontMove: name => `Reorder ${name}`,
+    fontMoveUp: name => `Move ${name} up (Shift-click to move first)`,
+    fontMoveDown: name => `Move ${name} down (Shift-click to move last)`,
+    fontDragStarted: name => `Moving ${name}`,
+    fontDragPosition: (name, position, count) => `${name} will move to position ${position} of ${count}`,
+    fontDragDropped: (name, position) => `${name} moved to position ${position}`,
+    fontReset: "Reset order",
+    fontApply: "Apply",
+    fontSaved: "Font settings saved",
     theme: "Theme",
     logout: "Logout",
     resetOAuth: "Reset OAuth",
@@ -224,12 +278,11 @@ const els = {
   sidebarResize: document.getElementById("sidebarResize"),
   settings: document.getElementById("settingsBtn"),
   settingsMenu: document.getElementById("settingsMenu"),
+  font: document.getElementById("fontBtn"),
   theme: document.getElementById("themeBtn"),
   diary: document.getElementById("diaryBtn"),
   diarySettings: document.getElementById("diarySettingsBtn"),
-  fontButtons: document.querySelectorAll("[data-font-choice]"),
   languageButtons: document.querySelectorAll("[data-language-choice]"),
-  fontLabel: document.getElementById("fontSettingLabel"),
   resetOAuth: document.getElementById("resetOAuthBtn"),
   resetVault: document.getElementById("resetVaultBtn"),
   logout: document.getElementById("logoutBtn"),
@@ -237,7 +290,7 @@ const els = {
   urlLine: document.getElementById("urlLine")
 };
 
-applyFontChoice(loadFontChoice());
+applyFontStack(loadFontStack());
 applySidebarWidth(loadSidebarWidth());
 
 mobileQuery.addEventListener("change", () => {
@@ -246,12 +299,6 @@ mobileQuery.addEventListener("change", () => {
 });
 
 window.addEventListener("resize", updateEditorMetrics);
-
-els.fontButtons.forEach(button => {
-  button.addEventListener("click", () => {
-    saveFontChoice(button.dataset.fontChoice);
-  });
-});
 
 els.languageButtons.forEach(button => {
   button.addEventListener("click", () => {
@@ -287,6 +334,11 @@ els.theme.addEventListener("click", () => {
 
 els.diary.addEventListener("click", () => {
   renderDiaryView();
+});
+
+els.font.addEventListener("click", () => {
+  els.settingsMenu.classList.add("hidden");
+  showFontDialog();
 });
 
 els.diarySettings.addEventListener("click", () => {
@@ -1317,11 +1369,16 @@ function handleOAuthReauthRequired(message) {
   if (dialog) dialog.remove();
   const themeDialog = document.getElementById("themeDialog");
   if (themeDialog) themeDialog.remove();
+  const fontDialog = document.getElementById("fontDialog");
+  if (fontDialog) state.fontDrag?.cancel?.();
+  if (fontDialog) fontDialog.remove();
   const versionDialog = document.getElementById("versionDialog");
   if (versionDialog) versionDialog.remove();
   document.body.classList.remove("modal-open");
   state.unsavedExit = null;
   state.themeSaving = false;
+  state.fontDialogOrder = null;
+  state.fontDrag = null;
   clearEditorState();
   state.status = {
     ...(state.status || {}),
@@ -1384,11 +1441,7 @@ function applyStaticLanguage() {
   els.version.setAttribute("title", t("versionLabel"));
   els.settings.setAttribute("aria-label", t("settings"));
   els.settings.setAttribute("title", t("settings"));
-  if (els.fontLabel) els.fontLabel.textContent = t("font");
-  const gothic = document.querySelector('[data-font-choice="gothic"]');
-  const mincho = document.querySelector('[data-font-choice="mincho"]');
-  if (gothic) gothic.textContent = t("gothic");
-  if (mincho) mincho.textContent = t("mincho");
+  els.font.textContent = t("font");
   els.theme.textContent = t("theme");
   els.logout.textContent = t("logout");
   els.resetOAuth.textContent = t("resetOAuth");
@@ -1416,8 +1469,16 @@ function updateOpenDialogsLanguage() {
   if (version) version.remove();
   const theme = document.getElementById("themeDialog");
   if (theme) theme.remove();
+  const font = document.getElementById("fontDialog");
+  if (font) {
+    state.fontDrag?.cancel?.();
+    font.remove();
+    state.fontDialogOrder = null;
+    state.fontDrag = null;
+  }
   const diarySettings = document.getElementById("diarySettingsDialog");
   if (diarySettings) diarySettings.remove();
+  if (!document.querySelector(".modal:not(.hidden)")) document.body.classList.remove("modal-open");
 }
 
 async function selectLanguage(language) {
@@ -1815,32 +1876,379 @@ function parseHexColor(hex) {
   };
 }
 
-function loadFontChoice() {
+function normalizeFontStack(value) {
+  const saved = Array.isArray(value) ? value : [];
+  const seen = new Set();
+  const normalized = [];
+  saved.forEach(id => {
+    if (!fontCatalogByID.has(id) || seen.has(id)) return;
+    seen.add(id);
+    normalized.push(id);
+  });
+  defaultFontStack.forEach(id => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    normalized.push(id);
+  });
+  return normalized;
+}
+
+function migratedFontStack(choice) {
+  if (choice !== "mincho") return [...defaultFontStack];
+  return normalizeFontStack(["shippori-mincho", "noto-serif-jp", "system"]);
+}
+
+function loadFontStack() {
   try {
-    const saved = localStorage.getItem(fontStorageKey);
-    return fontChoices.has(saved) ? saved : defaultFontChoice;
+    const saved = localStorage.getItem(fontStackStorageKey);
+    if (saved) return normalizeFontStack(JSON.parse(saved));
+    const migrated = migratedFontStack(localStorage.getItem(fontStorageKey));
+    localStorage.setItem(fontStackStorageKey, JSON.stringify(migrated));
+    localStorage.removeItem(fontStorageKey);
+    return migrated;
   } catch {
-    return defaultFontChoice;
+    return [...defaultFontStack];
   }
 }
 
-function saveFontChoice(choice) {
-  const next = fontChoices.has(choice) ? choice : defaultFontChoice;
+function saveFontStack(order) {
+  const next = normalizeFontStack(order);
   try {
-    localStorage.setItem(fontStorageKey, next);
+    localStorage.setItem(fontStackStorageKey, JSON.stringify(next));
+    localStorage.removeItem(fontStorageKey);
   } catch {}
-  applyFontChoice(next);
+  applyFontStack(next);
+  return next;
 }
 
-function applyFontChoice(choice) {
-  const next = fontChoices.has(choice) ? choice : defaultFontChoice;
-  document.body.classList.toggle("font-gothic", next === "gothic");
-  document.body.classList.toggle("font-mincho", next === "mincho");
-  els.fontButtons.forEach(button => {
-    const selected = button.dataset.fontChoice === next;
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", selected ? "true" : "false");
+function fontFamilyValue(order) {
+  const families = normalizeFontStack(order).map(id => fontCatalogByID.get(id).family);
+  return `${families.join(", ")}, sans-serif`;
+}
+
+function applyFontStack(order) {
+  const family = fontFamilyValue(order);
+  document.documentElement.style.setProperty("--app-font", family);
+  document.documentElement.style.setProperty("--editor-font", family);
+}
+
+function showFontDialog() {
+  const dialog = ensureFontDialog();
+  state.fontDialogOrder = [...loadFontStack()];
+  renderFontDialog(dialog);
+  dialog.classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  dialog.querySelector("[data-font-drag]")?.focus();
+}
+
+function ensureFontDialog() {
+  let dialog = document.getElementById("fontDialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("div");
+  dialog.id = "fontDialog";
+  dialog.className = "modal hidden";
+  dialog.addEventListener("click", event => {
+    const close = event.target.closest("[data-font-close]");
+    if (close) {
+      closeFontDialog();
+      return;
+    }
+    if (event.target.closest("[data-font-reset]")) {
+      state.fontDialogOrder = [...defaultFontStack];
+      renderFontDialog(dialog);
+      dialog.querySelector("[data-font-drag]")?.focus();
+      return;
+    }
+    if (event.target.closest("[data-font-apply]")) {
+      state.fontDialogOrder = saveFontStack(state.fontDialogOrder);
+      closeFontDialog();
+      setStatus(t("fontSaved"));
+      return;
+    }
+    const move = event.target.closest("[data-font-move]");
+    if (!move) return;
+    const row = move.closest("[data-font-id]");
+    moveFontInDialog(dialog, row?.dataset.fontId, move.dataset.fontMove === "up" ? -1 : 1, move.dataset.fontMove, event.shiftKey);
   });
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeFontDialog();
+      return;
+    }
+    const handle = event.target.closest("[data-font-drag]");
+    if (!handle || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    const row = handle.closest("[data-font-id]");
+    moveFontInDialog(dialog, row?.dataset.fontId, event.key === "ArrowUp" ? -1 : 1, "drag");
+  });
+  dialog.addEventListener("pointerdown", event => {
+    const handle = event.target.closest("[data-font-drag]");
+    const row = handle?.closest("[data-font-id]");
+    if (!handle || !row || event.button !== 0) return;
+    startFontDrag(event, dialog, handle, row);
+  });
+  document.body.appendChild(dialog);
+  return dialog;
+}
+
+function renderFontDialog(dialog) {
+  const order = normalizeFontStack(state.fontDialogOrder);
+  state.fontDialogOrder = order;
+  dialog.innerHTML = `<div class="modalbackdrop" aria-hidden="true" data-font-close></div>
+  <section class="modalpanel fontpanel" role="dialog" aria-modal="true" aria-labelledby="fontTitle">
+    <div class="fonthead">
+      <h2 id="fontTitle">${escapeHTML(t("fontTitle"))}</h2>
+      <button class="iconbtn" type="button" aria-label="${escapeAttr(t("close"))}" title="${escapeAttr(t("close"))}" data-font-close>×</button>
+    </div>
+    <p class="fonthelp">${escapeHTML(t("fontHelp"))}</p>
+    <div class="fontpreview">
+      <span>${escapeHTML(t("fontPreviewLabel"))}</span>
+      <p data-font-preview>${escapeHTML(t("fontPreviewText"))}</p>
+    </div>
+    <ol class="fontorder" data-font-list>${order.map((id, index) => fontRowHTML(id, index, order.length)).join("")}</ol>
+    <div class="sr-only" data-font-drag-status aria-live="polite"></div>
+    <div class="fontactions">
+      <button type="button" data-font-reset>${escapeHTML(t("fontReset"))}</button>
+      <button type="button" data-font-close>${escapeHTML(t("cancel"))}</button>
+      <button class="primary" type="button" data-font-apply>${escapeHTML(t("fontApply"))}</button>
+    </div>
+  </section>`;
+  renderFontPreview(dialog);
+}
+
+function fontRowHTML(id, index, count) {
+  const font = fontCatalogByID.get(id);
+  const sourceKey = font.source === "system" ? "fontSystem" : font.source === "dot" ? "fontDot" : "fontBundled";
+  return `<li class="fontrow" data-font-id="${escapeAttr(font.id)}">
+    <button class="fontdrag" type="button" data-font-drag aria-label="${escapeAttr(t("fontMove", font.name))}" title="${escapeAttr(t("fontMove", font.name))}">≡</button>
+    <span class="fontmeta"><strong>${escapeHTML(font.name)}</strong><span>${escapeHTML(t(sourceKey))}</span></span>
+    <span class="fontmoves">
+      <button type="button" data-font-move="up" aria-label="${escapeAttr(t("fontMoveUp", font.name))}" title="${escapeAttr(t("fontMoveUp", font.name))}"${index === 0 ? " disabled" : ""}>↑</button>
+      <button type="button" data-font-move="down" aria-label="${escapeAttr(t("fontMoveDown", font.name))}" title="${escapeAttr(t("fontMoveDown", font.name))}"${index === count - 1 ? " disabled" : ""}>↓</button>
+    </span>
+  </li>`;
+}
+
+function moveFontInDialog(dialog, id, delta, focusControl, moveToEdge = false) {
+  if (!id || !state.fontDialogOrder) return;
+  const from = state.fontDialogOrder.indexOf(id);
+  const to = moveToEdge ? (delta < 0 ? 0 : state.fontDialogOrder.length - 1) : from + delta;
+  if (from < 0 || to < 0 || to >= state.fontDialogOrder.length) return;
+  const next = [...state.fontDialogOrder];
+  next.splice(from, 1);
+  next.splice(to, 0, id);
+  state.fontDialogOrder = next;
+  renderFontDialog(dialog);
+  requestAnimationFrame(() => {
+    const row = dialog.querySelector(`[data-font-id="${id}"]`);
+    const control = focusControl === "drag" ? row?.querySelector("[data-font-drag]") : row?.querySelector(`[data-font-move="${focusControl}"]`);
+    control?.focus({ preventScroll: true });
+    if (!moveToEdge) row?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function startFontDrag(event, dialog, handle, row) {
+  if (state.fontDrag || event.button !== 0) return;
+  event.preventDefault();
+  const list = dialog.querySelector("[data-font-list]");
+  const id = row.dataset.fontId;
+  const font = fontCatalogByID.get(id);
+  const status = dialog.querySelector("[data-font-drag-status]");
+  const rect = row.getBoundingClientRect();
+  const originIndex = [...list.querySelectorAll("[data-font-id]")].indexOf(row);
+  const placeholder = document.createElement("li");
+  placeholder.className = "fontdropplaceholder";
+  placeholder.style.height = `${Math.round(rect.height)}px`;
+  placeholder.setAttribute("aria-hidden", "true");
+
+  const preview = row.cloneNode(true);
+  preview.classList.add("fontdragpreview");
+  preview.removeAttribute("data-font-id");
+  preview.setAttribute("aria-hidden", "true");
+  preview.setAttribute("inert", "");
+  preview.style.left = `${Math.round(rect.left)}px`;
+  preview.style.top = `${Math.round(rect.top)}px`;
+  preview.style.width = `${Math.round(rect.width)}px`;
+  preview.style.height = `${Math.round(rect.height)}px`;
+  preview.querySelectorAll("button").forEach(button => button.setAttribute("tabindex", "-1"));
+
+  list.insertBefore(placeholder, row);
+  row.remove();
+  list.classList.add("drag-active");
+  document.body.appendChild(preview);
+  document.body.classList.add("font-dragging");
+  handle.setAttribute("aria-grabbed", "true");
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    // Window-level listeners keep the drag active if capture is unavailable.
+  }
+
+  let dragDirection = null;
+  let dropIndex = originIndex;
+  let scrollFrame = null;
+  let lastClientX = event.clientX;
+  let lastClientY = event.clientY;
+
+  const announcePosition = () => {
+    if (!status) return;
+    const position = [...list.children].indexOf(placeholder) + 1;
+    status.textContent = t("fontDragPosition", font.name, position, fontCatalog.length);
+  };
+
+  const movePreview = (clientX, clientY) => {
+    const deltaX = clientX - event.clientX;
+    const deltaY = clientY - event.clientY;
+    if (clientY < lastClientY) dragDirection = "up";
+    else if (clientY > lastClientY) dragDirection = "down";
+    lastClientX = clientX;
+    lastClientY = clientY;
+    preview.style.transform = `translate3d(${Math.round(deltaX)}px, ${Math.round(deltaY)}px, 0)`;
+    return {
+      top: rect.top + deltaY,
+      bottom: rect.bottom + deltaY,
+      center: rect.top + deltaY + rect.height / 2
+    };
+  };
+
+  const updateDropSlot = previewBounds => {
+    const threshold = dragDirection === "up"
+      ? previewBounds.top
+      : dragDirection === "down"
+        ? previewBounds.bottom
+        : previewBounds.center;
+    const rows = [...list.querySelectorAll("[data-font-id]")];
+    let before = null;
+    for (const candidate of rows) {
+      const candidateRect = candidate.getBoundingClientRect();
+      if (threshold < candidateRect.top + candidateRect.height / 2) {
+        before = candidate;
+        break;
+      }
+    }
+    list.insertBefore(placeholder, before);
+    const nextDropIndex = [...list.children].indexOf(placeholder);
+    if (nextDropIndex !== dropIndex) {
+      dropIndex = nextDropIndex;
+      announcePosition();
+    }
+  };
+
+  const scrollNearEdge = () => {
+    if (state.fontDrag?.pointerId !== event.pointerId) {
+      scrollFrame = null;
+      return;
+    }
+    const bounds = list.getBoundingClientRect();
+    const edge = Math.min(56, bounds.height / 4);
+    let delta = 0;
+    if (lastClientY < bounds.top + edge) {
+      delta = -Math.max(4, Math.round((bounds.top + edge - lastClientY) / 4));
+    } else if (lastClientY > bounds.bottom - edge) {
+      delta = Math.max(4, Math.round((lastClientY - (bounds.bottom - edge)) / 4));
+    }
+    if (delta !== 0) {
+      const previous = list.scrollTop;
+      list.scrollTop += delta;
+      if (list.scrollTop !== previous) {
+        updateDropSlot(movePreview(lastClientX, lastClientY));
+        scrollFrame = requestAnimationFrame(scrollNearEdge);
+      } else {
+        scrollFrame = null;
+      }
+    } else {
+      scrollFrame = null;
+    }
+  };
+
+  const onMove = moveEvent => {
+    if (state.fontDrag?.pointerId !== moveEvent.pointerId) return;
+    moveEvent.preventDefault();
+    updateDropSlot(movePreview(moveEvent.clientX, moveEvent.clientY));
+    if (scrollFrame === null) scrollFrame = requestAnimationFrame(scrollNearEdge);
+  };
+
+  const cleanup = commit => {
+    if (state.fontDrag?.pointerId !== event.pointerId) return;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("blur", onBlur);
+    if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+    try {
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    } catch {}
+
+    if (commit) {
+      list.insertBefore(row, placeholder);
+    } else {
+      placeholder.remove();
+      const rows = [...list.querySelectorAll("[data-font-id]")];
+      list.insertBefore(row, rows[originIndex] || null);
+    }
+    placeholder.remove();
+    preview.remove();
+    list.classList.remove("drag-active");
+    document.body.classList.remove("font-dragging");
+    handle.setAttribute("aria-grabbed", "false");
+    state.fontDrag = null;
+    syncFontOrderFromDOM(dialog);
+    updateFontMoveButtons(dialog);
+    if (status) {
+      const position = state.fontDialogOrder.indexOf(id) + 1;
+      status.textContent = commit ? t("fontDragDropped", font.name, position) : "";
+    }
+    handle.focus({ preventScroll: true });
+  };
+
+  const onUp = upEvent => {
+    if (state.fontDrag?.pointerId !== upEvent.pointerId) return;
+    upEvent.preventDefault();
+    updateDropSlot(movePreview(upEvent.clientX, upEvent.clientY));
+    cleanup(true);
+  };
+  const onCancel = cancelEvent => {
+    if (state.fontDrag?.pointerId !== cancelEvent.pointerId) return;
+    cleanup(false);
+  };
+  const onBlur = () => cleanup(false);
+
+  state.fontDrag = { id, pointerId: event.pointerId, cancel: () => cleanup(false) };
+  if (status) status.textContent = t("fontDragStarted", font.name);
+  window.addEventListener("pointermove", onMove, { passive: false });
+  window.addEventListener("pointerup", onUp, { passive: false });
+  window.addEventListener("pointercancel", onCancel);
+  window.addEventListener("blur", onBlur);
+}
+
+function syncFontOrderFromDOM(dialog) {
+  state.fontDialogOrder = [...dialog.querySelectorAll("[data-font-id]")].map(row => row.dataset.fontId);
+  renderFontPreview(dialog);
+}
+
+function updateFontMoveButtons(dialog) {
+  const rows = [...dialog.querySelectorAll("[data-font-id]")];
+  rows.forEach((row, index) => {
+    row.querySelector('[data-font-move="up"]').disabled = index === 0;
+    row.querySelector('[data-font-move="down"]').disabled = index === rows.length - 1;
+  });
+}
+
+function renderFontPreview(dialog) {
+  const preview = dialog.querySelector("[data-font-preview]");
+  if (preview) preview.style.fontFamily = fontFamilyValue(state.fontDialogOrder);
+}
+
+function closeFontDialog() {
+  const dialog = document.getElementById("fontDialog");
+  if (!dialog) return;
+  state.fontDrag?.cancel?.();
+  dialog.classList.add("hidden");
+  document.body.classList.remove("modal-open");
+  state.fontDialogOrder = null;
+  state.fontDrag = null;
+  els.font.focus({ preventScroll: true });
 }
 
 function escapeHTML(value) {

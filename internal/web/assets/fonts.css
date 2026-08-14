@@ -1,0 +1,70 @@
+@font-face {
+  font-family: "Vault Noto Sans Mono";
+  src: url("/fonts/noto-sans-mono.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62.5% 100%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Shippori Mincho";
+  src: url("/fonts/shippori-mincho.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Noto Sans JP";
+  src: url("/fonts/noto-sans-jp.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Noto Serif JP";
+  src: url("/fonts/noto-serif-jp.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Zen Kaku Gothic New";
+  src: url("/fonts/zen-kaku-gothic-new.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Zen Maru Gothic";
+  src: url("/fonts/zen-maru-gothic.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vault Zen Old Mincho";
+  src: url("/fonts/zen-old-mincho.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face { font-family: "Vault KH Dot Akihabara 16"; src: url("/fonts/kh-dot-akihabara-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Dougenzaka 12"; src: url("/fonts/kh-dot-dougenzaka-12.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Dougenzaka 16"; src: url("/fonts/kh-dot-dougenzaka-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Hatchoubori 16"; src: url("/fonts/kh-dot-hatchoubori-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kabutochou 16"; src: url("/fonts/kh-dot-kabutochou-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kagurazaka 12"; src: url("/fonts/kh-dot-kagurazaka-12.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kagurazaka 16"; src: url("/fonts/kh-dot-kagurazaka-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kodenmachou 12"; src: url("/fonts/kh-dot-kodenmachou-12.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kodenmachou 12 Ki"; src: url("/fonts/kh-dot-kodenmachou-12-ki.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kodenmachou 12 Ko"; src: url("/fonts/kh-dot-kodenmachou-12-ko.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kodenmachou 16"; src: url("/fonts/kh-dot-kodenmachou-16.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Kodenmachou 16 Ki"; src: url("/fonts/kh-dot-kodenmachou-16-ki.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Vault KH Dot Ningyouchou 16"; src: url("/fonts/kh-dot-ningyouchou-16.woff2") format("woff2"); font-display: swap; }

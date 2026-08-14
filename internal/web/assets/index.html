@@ -12,7 +12,8 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css?v=diary-refresh-1">
+  <link rel="stylesheet" href="/fonts.css?v=font-stack-1">
+  <link rel="stylesheet" href="/style.css?v=font-stack-1">
 </head>
 <body>
   <div id="progressBar" class="progressbar" aria-hidden="true"></div>
@@ -27,13 +28,6 @@
           <button id="diaryBtn" class="iconbtn hidden" type="button" aria-label="日記" title="日記">📔</button>
           <button id="settingsBtn" class="iconbtn hidden" type="button" aria-label="設定" title="設定">⚙</button>
           <div id="settingsMenu" class="settingsmenu hidden">
-            <div class="settingsgroup" role="group" aria-labelledby="fontSettingLabel">
-              <div id="fontSettingLabel" class="settingslabel">フォント</div>
-              <div class="fonttoggle">
-                <button type="button" data-font-choice="gothic" aria-pressed="true">ゴシック</button>
-                <button type="button" data-font-choice="mincho" aria-pressed="false">明朝</button>
-              </div>
-            </div>
             <div class="settingsgroup" role="group" aria-labelledby="languageSettingLabel">
               <div id="languageSettingLabel" class="settingslabel">Language</div>
               <div class="fonttoggle">
@@ -41,6 +35,7 @@
                 <button type="button" data-language-choice="en" aria-pressed="false">English</button>
               </div>
             </div>
+            <button id="fontBtn" type="button">フォント設定</button>
             <button id="themeBtn" type="button">テーマ選択</button>
             <button id="diarySettingsBtn" type="button">📔 Instant Diary</button>
             <button id="logoutBtn" type="button">ログアウト</button>
@@ -55,7 +50,7 @@
     <div id="sidebarResize" class="sidebarresize" role="separator" aria-orientation="vertical" aria-label="左カラムの幅を調整" tabindex="0"></div>
     <section id="content" class="contentpane"></section>
   </main>
-  <script src="/codemirror.bundle.js?v=diary-refresh-1"></script>
-  <script src="/app.js?v=diary-refresh-1"></script>
+  <script src="/codemirror.bundle.js?v=font-stack-1"></script>
+  <script src="/app.js?v=font-stack-1"></script>
 </body>
 </html>

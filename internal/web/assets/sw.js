@@ -1,10 +1,12 @@
-const CACHE_NAME = "vault-edit-pwa-v27";
+const CACHE_NAME = "vault-edit-pwa-v31";
+const FONT_CACHE_NAME = "vault-edit-fonts-v1";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
-  "/style.css?v=diary-refresh-1",
-  "/codemirror.bundle.js?v=diary-refresh-1",
-  "/app.js?v=diary-refresh-1",
+  "/fonts.css?v=font-stack-1",
+  "/style.css?v=font-stack-1",
+  "/codemirror.bundle.js?v=font-stack-1",
+  "/app.js?v=font-stack-1",
   "/manifest.json",
   "/icon.svg"
 ];
@@ -35,6 +37,18 @@ self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith("/api/")) return;
   if (event.request.method !== "GET") return;
+
+  if (url.origin === self.location.origin && url.pathname.startsWith("/fonts/") && url.pathname.endsWith(".woff2")) {
+    event.respondWith(
+      caches.open(FONT_CACHE_NAME).then(cache =>
+        cache.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+          if (response && response.status === 200) cache.put(event.request, response.clone());
+          return response;
+        }))
+      )
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request).then(response => {
