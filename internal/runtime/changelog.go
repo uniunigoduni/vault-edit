@@ -8,6 +8,13 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.1",
+		Date:    "2026-08-14",
+		Changes: []string{
+			"Web UI のアプリアイコンを、フォルダと文書をモチーフにした新しいデザインへ刷新しました。",
+		},
+	},
+	{
 		Version: "0.8.0",
 		Date:    "2026-08-14",
 		Changes: []string{
