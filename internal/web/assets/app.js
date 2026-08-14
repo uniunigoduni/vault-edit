@@ -682,6 +682,11 @@ function renderEditor(doc) {
     updateEditorStatus();
     scheduleDraftSave();
   });
+  fileName.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    state.codeEditor?.focus();
+  });
   mountCodeEditor(state.editor.content);
   updateEditorStatus();
   updateEditorMetrics();
