@@ -1,4 +1,4 @@
-const CACHE_NAME = "vault-edit-pwa-v31";
+const CACHE_NAME = "vault-edit-pwa-v33";
 const FONT_CACHE_NAME = "vault-edit-fonts-v1";
 const STATIC_ASSETS = [
   "/",
@@ -6,6 +6,7 @@ const STATIC_ASSETS = [
   "/fonts.css?v=font-stack-1",
   "/style.css?v=font-stack-1",
   "/codemirror.bundle.js?v=font-stack-1",
+  "/scrollbars.js?v=overlay-1",
   "/app.js?v=font-stack-1",
   "/manifest.json",
   "/icon.svg"

@@ -312,6 +312,86 @@ body.resizing-sidebar {
   overflow: auto;
 }
 
+.vault-scrollable {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.vault-scrollable::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.vault-scroll-layer {
+  position: fixed;
+  z-index: 140;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vault-scroll-thumb {
+  position: fixed;
+  display: none;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  opacity: 0.58;
+  pointer-events: auto;
+  touch-action: none;
+  transition: opacity 120ms ease;
+}
+
+.vault-scroll-thumb::before {
+  position: absolute;
+  content: "";
+  inset: 2px 3px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--muted) 76%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 55%, transparent);
+  transition: inset 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.vault-scroll-thumb.visible {
+  display: block;
+}
+
+.vault-scroll-thumb.vertical {
+  width: 11px;
+  cursor: ns-resize;
+}
+
+.vault-scroll-thumb.horizontal {
+  height: 11px;
+  cursor: ew-resize;
+}
+
+.vault-scroll-thumb.horizontal::before {
+  inset: 3px 2px;
+}
+
+.vault-scroll-thumb:hover,
+.vault-scroll-thumb.dragging {
+  opacity: 0.96;
+}
+
+.vault-scroll-thumb:hover::before,
+.vault-scroll-thumb.dragging::before {
+  inset: 1px 2px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px var(--accent-soft);
+}
+
+.vault-scroll-thumb.horizontal:hover::before,
+.vault-scroll-thumb.horizontal.dragging::before {
+  inset: 2px 1px;
+}
+
+body.dragging-scroll-thumb {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .row {
   min-height: 40px;
   display: flex;

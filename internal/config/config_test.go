@@ -46,7 +46,11 @@ func TestWebSettingsLoadSave(t *testing.T) {
 	if settings.Language != "" {
 		t.Fatalf("Language=%q", settings.Language)
 	}
-	if err := paths.SaveWebSettings(WebSettings{ThemeID: "dracula", Language: "en"}); err != nil {
+	if len(settings.FontStack) != 0 {
+		t.Fatalf("FontStack=%q", settings.FontStack)
+	}
+	fontStack := []string{"noto-sans-mono", "system"}
+	if err := paths.SaveWebSettings(WebSettings{ThemeID: "dracula", Language: "en", FontStack: fontStack}); err != nil {
 		t.Fatalf("SaveWebSettings returned error: %v", err)
 	}
 	if _, err := os.Stat(paths.WebSettingsFile); err != nil {
@@ -61,5 +65,8 @@ func TestWebSettingsLoadSave(t *testing.T) {
 	}
 	if settings.Language != "en" {
 		t.Fatalf("Language=%q", settings.Language)
+	}
+	if len(settings.FontStack) != 2 || settings.FontStack[0] != "noto-sans-mono" || settings.FontStack[1] != "system" {
+		t.Fatalf("FontStack=%q", settings.FontStack)
 	}
 }

@@ -50,9 +50,10 @@ type WebPort struct {
 }
 
 type WebSettings struct {
-	ThemeID  string         `json:"themeId"`
-	Language string         `json:"language,omitempty"`
-	Diary    diary.Settings `json:"diary,omitempty"`
+	ThemeID   string         `json:"themeId"`
+	Language  string         `json:"language,omitempty"`
+	FontStack []string       `json:"fontStack,omitempty"`
+	Diary     diary.Settings `json:"diary,omitempty"`
 }
 
 func ResolvePaths() (Paths, error) {

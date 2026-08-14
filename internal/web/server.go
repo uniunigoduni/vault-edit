@@ -119,6 +119,7 @@ type statusResponse struct {
 	Vault             config.AppConfig      `json:"vault"`
 	ThemeID           string                `json:"themeId"`
 	Themes            []themeDefinition     `json:"themes"`
+	FontStack         []string              `json:"fontStack"`
 	Language          string                `json:"language"`
 	Languages         []i18n.Language       `json:"languages"`
 	Changelog         []runtime.ReleaseNote `json:"changelog"`
@@ -138,6 +139,10 @@ type languageRequest struct {
 	ID string `json:"id"`
 }
 
+type fontRequest struct {
+	FontStack []string `json:"fontStack"`
+}
+
 type themeResponse struct {
 	ThemeID string            `json:"themeId"`
 	Theme   themeDefinition   `json:"theme"`
@@ -147,6 +152,10 @@ type themeResponse struct {
 type languageResponse struct {
 	Language  string          `json:"language"`
 	Languages []i18n.Language `json:"languages"`
+}
+
+type fontResponse struct {
+	FontStack []string `json:"fontStack"`
 }
 
 type saveRequest struct {
@@ -221,6 +230,7 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/diary/notice", a.requireLogin(a.diaryNotice))
 	mux.HandleFunc("/api/diary/notice/dismiss", a.requireLogin(a.diaryNoticeDismiss))
 	mux.HandleFunc("/api/theme", a.requireLogin(a.theme))
+	mux.HandleFunc("/api/font", a.requireLogin(a.font))
 	mux.HandleFunc("/api/language", a.requireLogin(a.language))
 	mux.HandleFunc("/api/reset", a.requireLogin(a.reset))
 	mux.HandleFunc("/api/reset/oauth", a.requireLogin(a.resetOAuth))
@@ -261,6 +271,11 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	fontStack, err := a.fontStack()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	diarySettings, err := a.app.DiarySettings()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -277,6 +292,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 			WebAuthenticated: false,
 			ThemeID:          themeID,
 			Themes:           allThemes(),
+			FontStack:        fontStack,
 			Language:         language,
 			Languages:        i18n.Languages(),
 			Changelog:        runtime.Changelog,
@@ -304,6 +320,7 @@ func (a *apiServer) status(w http.ResponseWriter, r *http.Request) {
 		Vault:             cfg,
 		ThemeID:           themeID,
 		Themes:            allThemes(),
+		FontStack:         fontStack,
 		Language:          language,
 		Languages:         i18n.Languages(),
 		Changelog:         runtime.Changelog,
@@ -870,6 +887,29 @@ func (a *apiServer) theme(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (a *apiServer) font(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req fontRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := a.app.WebSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings.FontStack = normalizeFontStack(req.FontStack)
+	if err := a.app.SaveWebSettings(settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, fontResponse{FontStack: settings.FontStack})
+}
+
 func (a *apiServer) language(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
@@ -965,6 +1005,14 @@ func (a *apiServer) themeID() (string, error) {
 		return "", err
 	}
 	return validThemeID(settings.ThemeID), nil
+}
+
+func (a *apiServer) fontStack() ([]string, error) {
+	settings, err := a.app.WebSettings()
+	if err != nil {
+		return nil, err
+	}
+	return configuredFontStack(settings.FontStack), nil
 }
 
 func (a *apiServer) languageID() (string, error) {

@@ -516,6 +516,9 @@ func TestStatusReturnsThemeCatalogWithoutLogin(t *testing.T) {
 	if len(response.Languages) != 2 {
 		t.Fatalf("language count=%d", len(response.Languages))
 	}
+	if response.FontStack != nil {
+		t.Fatalf("unset FontStack=%q", response.FontStack)
+	}
 }
 
 func TestThemeEndpointSavesServerSetting(t *testing.T) {
@@ -566,6 +569,51 @@ func TestThemeEndpointSavesServerSetting(t *testing.T) {
 	}
 	if len(status.Themes) != len(themeCatalog) {
 		t.Fatalf("theme count=%d", len(status.Themes))
+	}
+}
+
+func TestFontEndpointSavesServerSetting(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/font", strings.NewReader(`{"fontStack":["noto-serif-jp","system","unknown","noto-serif-jp"]}`))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("font save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var saved fontResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatalf("decode font response: %v", err)
+	}
+	if len(saved.FontStack) != len(defaultFontStack) || saved.FontStack[0] != "noto-serif-jp" || saved.FontStack[1] != "system" {
+		t.Fatalf("saved FontStack=%q", saved.FontStack)
+	}
+	settings, err := app.WebSettings()
+	if err != nil {
+		t.Fatalf("load web settings: %v", err)
+	}
+	if len(settings.FontStack) != len(defaultFontStack) || settings.FontStack[0] != "noto-serif-jp" {
+		t.Fatalf("server FontStack=%q", settings.FontStack)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var status statusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if len(status.FontStack) != len(defaultFontStack) || status.FontStack[0] != "noto-serif-jp" {
+		t.Fatalf("status FontStack=%q", status.FontStack)
 	}
 }
 
