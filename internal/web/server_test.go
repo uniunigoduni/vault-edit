@@ -17,6 +17,7 @@ import (
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
 	"vaultedit/internal/core"
+	"vaultedit/internal/diary"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/runtime"
 )
@@ -364,6 +365,34 @@ func TestDiaryListRequiresVaultRoot(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDiaryListRefreshBypassesCache(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	app.SetDriveForTest(newWebFakeDrive())
+	if err := app.SaveVaultRoot("root", "Test Vault"); err != nil {
+		t.Fatalf("SaveVaultRoot returned error: %v", err)
+	}
+	app.SetDiaryListCache([]diary.Entry{{File: core.FileMeta{ID: "stale", Name: "stale.md"}}})
+
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession returned error: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/diary/list?refresh=1", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "stale.md") {
+		t.Fatalf("forced refresh returned cached entries: body=%s", rec.Body.String())
 	}
 }
 

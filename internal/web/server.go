@@ -757,10 +757,12 @@ func (a *apiServer) diaryList(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
-	if cached, ok := a.app.DiaryListCache(); ok {
-		a.app.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
-		writeJSON(w, cached)
-		return
+	if r.URL.Query().Get("refresh") != "1" {
+		if cached, ok := a.app.DiaryListCache(); ok {
+			a.app.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
+			writeJSON(w, cached)
+			return
+		}
 	}
 	entries, err := diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
 	if err != nil {

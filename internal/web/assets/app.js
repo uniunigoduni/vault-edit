@@ -705,7 +705,7 @@ function updateDiaryButtonVisibility() {
   els.diary.classList.toggle("hidden", !enabled);
 }
 
-async function renderDiaryView(message = "") {
+async function renderDiaryView(message = "", options = {}) {
   const preserveEditor = !!state.editor;
   if (!preserveEditor) showExplorerMode();
   state.returnView = renderDiaryView;
@@ -716,7 +716,7 @@ async function renderDiaryView(message = "") {
   }
   let entries;
   try {
-    entries = await api("/api/diary/list");
+    entries = await api(options.refresh ? "/api/diary/list?refresh=1" : "/api/diary/list");
   } catch (err) {
     if (mySeq !== state.diaryFetchSeq) return;
     if (!state.diaryEntriesCache) {
@@ -1143,11 +1143,14 @@ function setUnsavedExitBusy(dialog, busy, message) {
 async function discardCurrentEditor() {
   const editor = state.editor;
   if (!editor) return;
+  const refreshDiary = state.returnView === renderDiaryView;
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
   if (state.draftPromise) await state.draftPromise;
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
+  state.diaryEntriesCache = null;
   clearEditorState();
+  if (refreshDiary) await renderDiaryView("", { refresh: true });
 }
 
 function hasUnsavedEditorChanges() {
@@ -1176,9 +1179,15 @@ async function saveEditor(options = {}) {
     })
   });
   const message = saveStatus(result, wasNew);
+  const returnView = state.returnView || renderExplorer;
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
+  state.diaryEntriesCache = null;
   clearEditorState();
-  if (options.refresh !== false) await (state.returnView || renderExplorer)(message);
+  if (returnView === renderDiaryView) {
+    await renderDiaryView(message, { refresh: true });
+  } else if (options.refresh !== false) {
+    await returnView(message);
+  }
   return { result, message, wasNew };
 }
 
