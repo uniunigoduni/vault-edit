@@ -690,7 +690,7 @@ function renderEditor(doc) {
   mountCodeEditor(state.editor.content);
   updateEditorStatus();
   updateEditorMetrics();
-  document.getElementById("saveBtn").addEventListener("click", saveEditor);
+  document.getElementById("saveBtn").addEventListener("click", () => saveEditor());
   document.getElementById("discardBtn").addEventListener("click", async () => {
     await confirmUnsavedExit(state.returnView || renderExplorer);
   });
@@ -1058,6 +1058,7 @@ function showUnsavedExitDialog(action) {
       try {
         if (mode === "save") {
           await saveEditor({ refresh: false });
+          clearEditorState();
         } else {
           await discardCurrentEditor();
         }
@@ -1182,11 +1183,29 @@ async function saveEditor(options = {}) {
   const returnView = state.returnView || renderExplorer;
   await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
   state.diaryEntriesCache = null;
-  clearEditorState();
+  const savedName = result.name || result.file.name;
+  document.getElementById("fileName").value = savedName;
+  state.editor = {
+    ...editor,
+    name: savedName,
+    draftId: `file:${result.file.id}`,
+    originalName: savedName,
+    originalContent: content,
+    snapshot: {
+      id: result.file.id,
+      parentId: editor.parentId,
+      name: savedName,
+      modifiedTime: result.file.modifiedTime,
+      md5Checksum: result.file.md5Checksum
+    },
+    isNew: false
+  };
   if (returnView === renderDiaryView) {
     await renderDiaryView(message, { refresh: true });
   } else if (options.refresh !== false) {
     await returnView(message);
+  } else {
+    setStatus(message);
   }
   return { result, message, wasNew };
 }

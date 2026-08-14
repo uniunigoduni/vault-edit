@@ -8,6 +8,15 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.3",
+		Date:    "2026-08-15",
+		Changes: []string{
+			"Web UI のタイトル欄でIME変換確定以外のEnterを押すと、本文エディタへフォーカスを移すようにしました。",
+			"ファイルの保存時とエディタ終了時に、Instant Diary の一覧をサーバーキャッシュを介さず即時更新するようにしました。",
+			"保存ボタンでエディタを閉じずに編集を継続できるようにし、保存した内容とファイル情報を次の競合検知の基準として扱うようにしました。",
+		},
+	},
+	{
 		Version: "0.8.2",
 		Date:    "2026-08-14",
 		Changes: []string{
