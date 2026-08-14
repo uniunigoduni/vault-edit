@@ -8,6 +8,13 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.2",
+		Date:    "2026-08-14",
+		Changes: []string{
+			"PWAとブラウザが新しいアプリアイコンを確実に取得できるよう、アイコンの参照ファイル名を更新し、Service Workerのキャッシュを刷新しました。",
+		},
+	},
+	{
 		Version: "0.8.1",
 		Date:    "2026-08-14",
 		Changes: []string{
