@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151922">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="vault-edit">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>vault-edit</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="/icon-v2.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-v2.svg">
+  <link rel="stylesheet" href="/fonts.css?v=font-stack-1">
+  <link rel="stylesheet" href="/style.css?v=theme-mode-1">
+</head>
+<body>
+  <div id="progressBar" class="progressbar" aria-hidden="true"></div>
+  <main class="shell">
+    <aside class="explorercol">
+      <header class="topbar">
+        <div class="brandblock">
+          <div class="brand">vault-edit <span id="version" role="button" tabindex="0" title="変更履歴"></span></div>
+          <div id="urlLine" class="urlline"></div>
+        </div>
+        <div class="topactions">
+          <button id="diaryBtn" class="iconbtn hidden" type="button" aria-label="日記" title="日記">📔</button>
+          <button id="settingsBtn" class="iconbtn hidden" type="button" aria-label="設定" title="設定">⚙</button>
+          <div id="settingsMenu" class="settingsmenu hidden">
+            <div class="settingsgroup" role="group" aria-labelledby="languageSettingLabel">
+              <div id="languageSettingLabel" class="settingslabel">Language</div>
+              <div class="fonttoggle">
+                <button type="button" data-language-choice="ja" aria-pressed="true">Japanese</button>
+                <button type="button" data-language-choice="en" aria-pressed="false">English</button>
+              </div>
+            </div>
+            <button id="fontBtn" type="button">フォント設定</button>
+            <button id="themeBtn" type="button">テーマ選択</button>
+            <button id="diarySettingsBtn" type="button">📔 Instant Diary</button>
+            <button id="logoutBtn" type="button">ログアウト</button>
+            <button id="resetOAuthBtn" type="button">OAuthをリセット</button>
+            <button id="resetVaultBtn" type="button">ルートフォルダをリセット</button>
+          </div>
+        </div>
+      </header>
+      <section id="status" class="status"></section>
+      <section id="listPane" class="list"></section>
+    </aside>
+    <div id="sidebarResize" class="sidebarresize" role="separator" aria-orientation="vertical" aria-label="左カラムの幅を調整" tabindex="0"></div>
+    <section id="content" class="contentpane"></section>
+  </main>
+  <script src="/codemirror.bundle.js?v=font-stack-1"></script>
+  <script src="/scrollbars.js?v=overlay-1"></script>
+  <script src="/app.js?v=theme-mode-1"></script>
+  <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>
