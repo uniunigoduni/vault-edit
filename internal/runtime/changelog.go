@@ -8,6 +8,14 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.4",
+		Date:    "2026-10-05",
+		Changes: []string{
+			"Androidのインストール済みPWAでOSの画面回転ロックを無視しないよう、Web App Manifestのorientation指定を削除しました。",
+			"変更済みManifestを確実に再取得できるよう、Manifest URLとService Workerのキャッシュ世代を更新しました。",
+		},
+	},
+	{
 		Version: "0.8.3",
 		Date:    "2026-08-15",
 		Changes: []string{
