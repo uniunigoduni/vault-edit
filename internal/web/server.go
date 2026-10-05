@@ -68,7 +68,7 @@ func Start(app *runtime.App) (*Server, error) {
 		_ = listener.Close()
 		return nil, err
 	}
-	mux.Handle("/", http.FileServer(http.FS(assets)))
+	mux.Handle("/", pwaStaticHeaders(http.FileServer(http.FS(assets))))
 
 	server := &http.Server{
 		Handler:           mux,
@@ -91,6 +91,15 @@ func listenFixedPort() (net.Listener, error) {
 		lastErr = err
 	}
 	return nil, fmt.Errorf("Web UI用ポート %d-%d を開けません: %w", defaultWebPort, defaultWebPort+maxPortRetries-1, lastErr)
+}
+
+func pwaStaticHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) Close() error {

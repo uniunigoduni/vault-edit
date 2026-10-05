@@ -8,6 +8,15 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.5",
+		Date:    "2026-10-05",
+		Changes: []string{
+			"Galaxy/Samsung Internetでホーム画面追加した際にURLバーなしのstandalone起動として認識されやすいよう、実績のあるNAS-PHOTOと同じmanifest.webmanifest構成へ揃えました。",
+			"Web App Manifestはorientationを指定せず、端末の画面回転ロックに従う挙動を維持します。",
+			"PWA用静的ファイルをno-storeで配信し、Service Worker登録をHTMLからも直接行うようにしました。",
+		},
+	},
+	{
 		Version: "0.8.4",
 		Date:    "2026-10-05",
 		Changes: []string{
