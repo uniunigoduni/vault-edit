@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,6 +13,7 @@ import (
 
 	"vaultedit/internal/config"
 	"vaultedit/internal/drive"
+	"vaultedit/internal/diagnostics"
 	"vaultedit/internal/i18n"
 	"vaultedit/internal/runtime"
 	"vaultedit/internal/testmode"
@@ -43,6 +45,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	if logger, logErr := diagnostics.NewLogger(paths.DataDir); logErr == nil {
+		slog.SetDefault(logger)
+		slog.Info("server.started", "component", "diagnostics", "version", runtime.Version, "mode", map[bool]string{true: "test", false: "normal"}[testMode])
+	} else {
+		fmt.Fprintf(os.Stderr, "診断ログファイルを作れません（journald は継続利用可能）: %v\n", logErr)
+	}
 	app := runtime.New(paths)
 	if testMode {
 		fmt.Println("テスト動作確認モードで起動しています。ダミーのストレージフォルダとダミーAPIを使い、OAuth認証はスキップします。")

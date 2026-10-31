@@ -20,6 +20,8 @@ const state = {
   fontDrag: null,
   fontSaving: false
 };
+const diag = window.VaultEditDiagnostics;
+document.getElementById("diagnosticExportBtn")?.addEventListener("click", () => diag?.exportEvents());
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
 const fontStackStorageKey = "vault-edit-font-stack-v1";
@@ -428,8 +430,11 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function boot() {
+  diag?.record("app.boot.start");
   try {
     state.status = await api("/api/status");
+    diag?.setAuthenticated(state.status.webAuthenticated);
+    diag?.record("app.boot.status", { state: state.status.webAuthenticated ? "authenticated" : "login" });
     applyLanguageFromStatus();
     applyThemeFromStatus();
     await syncFontStackFromStatus();
@@ -660,6 +665,7 @@ async function fetchDiaryNotice() {
 }
 
 function renderEditor(doc) {
+  diag?.record("editor.open", { state: doc.snapshot ? "existing" : "new" });
   destroyCodeEditor();
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
@@ -993,6 +999,7 @@ function mountCodeEditor(content) {
 
 function destroyCodeEditor() {
   if (!state.codeEditor) return;
+  diag?.record("editor.destroy", { revision: diag?.revision || 0 });
   state.codeEditor.destroy();
   state.codeEditor = null;
 }
@@ -1142,6 +1149,7 @@ function setUnsavedExitBusy(dialog, busy, message) {
 }
 
 async function discardCurrentEditor() {
+  diag?.record("editor.discard.start", { pending: diag?.activeDrafts || 0 });
   const editor = state.editor;
   if (!editor) return;
   const refreshDiary = state.returnView === renderDiaryView;
@@ -1161,9 +1169,18 @@ function hasUnsavedEditorChanges() {
 }
 
 async function saveEditor(options = {}) {
+  const saveOperationId = diag?.id() || "";
+  diag?.record("editor.save.start", {
+    operationId: saveOperationId, revision: diag?.revision || 0,
+    pending: diag?.activeDrafts || 0
+  });
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
-  if (state.draftPromise) await state.draftPromise;
+  if (state.draftPromise) {
+    diag?.record("editor.save.waitdraft.start", { operationId: saveOperationId, pending: diag?.activeDrafts || 0 });
+    await state.draftPromise;
+    diag?.record("editor.save.waitdraft.finish", { operationId: saveOperationId, pending: diag?.activeDrafts || 0 });
+  }
   const editor = state.editor;
   if (!editor) return null;
   const name = document.getElementById("fileName").value;
@@ -1171,6 +1188,7 @@ async function saveEditor(options = {}) {
   const wasNew = !editor.snapshot;
   setStatus(t("savingFile", displayMarkdownName(name)));
   const result = await api("/api/save", {
+    diagOperationId: saveOperationId,
     method: "POST",
     body: JSON.stringify({
       parentId: editor.parentId,
@@ -1207,6 +1225,7 @@ async function saveEditor(options = {}) {
   } else {
     setStatus(message);
   }
+  diag?.record("editor.save.finish", { operationId: saveOperationId, revision: diag?.revision || 0 });
   return { result, message, wasNew };
 }
 
@@ -1303,11 +1322,14 @@ function newDraftID() {
 }
 
 function scheduleDraftSave() {
+  const revision = diag?.editorChanged() || 0;
   clearTimeout(state.draftTimer);
+  diag?.record("draft.timer.scheduled", { revision, pending: diag?.activeDrafts || 0 });
   state.draftTimer = setTimeout(() => saveDraft(false), 700);
 }
 
 function flushDraft(useBeacon) {
+  diag?.record("draft.flush", { state: useBeacon ? "beacon" : "regular", pending: diag?.activeDrafts || 0 });
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
   saveDraft(useBeacon);
@@ -1317,17 +1339,29 @@ function saveDraft(useBeacon) {
   const payload = currentDraftPayload();
   if (!payload) return;
   const body = JSON.stringify(payload);
+  const draftOperationId = diag?.id() || "";
   if (useBeacon && navigator.sendBeacon) {
-    navigator.sendBeacon("/api/draft", new Blob([body], { type: "application/json" }));
+    const queued = navigator.sendBeacon("/api/draft", new Blob([body], { type: "application/json" }));
+    diag?.record("draft.beacon", { operationId: draftOperationId, state: queued ? "queued" : "rejected", bytes: body.length });
     return;
   }
   if (useBeacon) {
-    fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+    diag?.record("draft.keepalive.start", { operationId: draftOperationId, bytes: body.length });
+    fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
+      .then(response => diag?.record("draft.keepalive.finish", { operationId: draftOperationId, httpStatus: response.status }))
+      .catch(err => diag?.record("draft.keepalive.error", { operationId: draftOperationId, errorName: err?.name || "Error" }));
     return;
   }
-  state.draftPromise = api("/api/draft", { method: "POST", body })
-    .catch(err => setStatus(err.message))
+  const started = performance.now();
+  diag?.draftStarted(draftOperationId, body.length);
+  state.draftPromise = api("/api/draft", { method: "POST", body, diagOperationId: draftOperationId })
+    .then(() => diag?.draftFinished(draftOperationId, performance.now() - started, "ok"))
+    .catch(err => {
+      diag?.draftFinished(draftOperationId, performance.now() - started, "failed", err?.name || "Error");
+      setStatus(err.message);
+    })
     .finally(() => {
+      diag?.record("draft.promise.cleared", { operationId: draftOperationId, pending: diag?.activeDrafts || 0 });
       state.draftPromise = null;
     });
 }
@@ -1372,19 +1406,46 @@ function renderDraftWarning() {
 }
 
 async function api(path, options = {}) {
+  const { diagOperationId = "", ...fetchOptions } = options;
+  const requestId = diag?.id() || "";
+  const started = performance.now();
+  const route = path.split("?")[0].replaceAll("/", ".");
+  let httpStatus = 0;
+  let requestState = "finished";
   startLoading();
+  diag?.record("http.request.start", {
+    operationId: diagOperationId, requestId, category: route,
+    pending: state.pendingRequests
+  });
+  const slowTimer = setTimeout(() => diag?.record("http.request.slow", {
+    operationId: diagOperationId, requestId, category: route,
+    elapsedMs: performance.now() - started, pending: state.pendingRequests
+  }), 10000);
   try {
     const response = await fetch(path, {
-      headers: { "Content-Type": "application/json" },
-      ...options
+      ...fetchOptions,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Vault-Request-ID": requestId,
+        "X-Vault-Session-ID": diag?.sessionId || "",
+        ...(diagOperationId ? { "X-Vault-Operation-ID": diagOperationId } : {}),
+        ...(fetchOptions.headers || {})
+      }
+    });
+    httpStatus = response.status;
+    diag?.record("http.response.headers", {
+      operationId: diagOperationId, requestId, category: route,
+      elapsedMs: performance.now() - started, httpStatus
     });
     const data = await response.json();
     if (!response.ok) {
+      requestState = "http_error";
       const err = new Error(data.error || response.statusText);
       err.code = data.code || "";
       if (response.status === 401 && data.code === oauthReauthRequiredCode) {
         handleOAuthReauthRequired(err.message);
       } else if (response.status === 401 && path !== "/api/login") {
+        diag?.setAuthenticated(false);
         state.status = {
           ...(state.status || {}),
           webLoginRequired: true,
@@ -1396,8 +1457,21 @@ async function api(path, options = {}) {
       throw err;
     }
     return data;
+  } catch (err) {
+    if (requestState !== "http_error") requestState = "network_error";
+    diag?.record("http.request.error", {
+      operationId: diagOperationId, requestId, category: route,
+      httpStatus, errorName: err?.name || "Error", elapsedMs: performance.now() - started
+    });
+    throw err;
   } finally {
+    clearTimeout(slowTimer);
     stopLoading();
+    diag?.record("http.request.finish", {
+      operationId: diagOperationId, requestId, category: route,
+      state: requestState, httpStatus, elapsedMs: performance.now() - started,
+      pending: state.pendingRequests
+    });
   }
 }
 
