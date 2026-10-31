@@ -221,6 +221,7 @@ type authCompleteRequest struct {
 func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", a.status)
 	mux.HandleFunc("/api/diagnostics/events", a.requireLogin(a.diagnosticEvents))
+	mux.HandleFunc("/api/diagnostics/export", a.requireLogin(a.diagnosticExport))
 	mux.HandleFunc("/api/login", a.loginHandler)
 	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
 	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
@@ -649,7 +650,7 @@ func (a *apiServer) draft(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
 			return
 		}
-		if err := a.app.Drafts.Save(draft.SaveRequest{
+		if err := a.app.Drafts.SaveWithContext(r.Context(), draft.SaveRequest{
 			ID:              req.ID,
 			ParentID:        req.ParentID,
 			Name:            req.Name,
@@ -664,7 +665,7 @@ func (a *apiServer) draft(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"ok": true})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
-		if err := a.app.Drafts.Delete(id); err != nil {
+		if err := a.app.Drafts.DeleteWithContext(r.Context(), id); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -712,7 +713,7 @@ func (a *apiServer) draftSave(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if err := a.app.Drafts.Delete(d.ID); err != nil {
+	if err := a.app.Drafts.DeleteWithContext(r.Context(), d.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
