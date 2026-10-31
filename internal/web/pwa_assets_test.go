@@ -48,8 +48,14 @@ func TestPWAManifestMatchesStandaloneLANShortcutContract(t *testing.T) {
 		t.Fatalf("read sw.js: %v", err)
 	}
 	sw := string(swBytes)
-	if !strings.Contains(sw, `const CACHE_NAME = "vault-edit-pwa-v37"`) {
+	if !strings.Contains(sw, `const CACHE_NAME = "vault-edit-pwa-v38"`) {
 		t.Fatal("service worker cache generation was not bumped")
+	}
+	if !strings.Contains(sw, `"/diagnostics.js?v=1"`) {
+		t.Fatal("service worker must cache diagnostics.js")
+	}
+	if !strings.Contains(index, `src="/diagnostics.js?v=1"`) {
+		t.Fatal("index must load diagnostics before app.js")
 	}
 	if !strings.Contains(sw, `"/manifest.webmanifest"`) {
 		t.Fatal("service worker must cache manifest.webmanifest")

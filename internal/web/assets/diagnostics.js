@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const storageKey = "vault-edit-diag-events-v1";
+  const historyKey = "vault-edit-diag-history-v1";
   const tabKey = "vault-edit-diag-tab-v1";
   const maxEvents = 450;
   const validFieldNames = new Set([
@@ -29,6 +30,11 @@
       events = old.filter(event => event && safeToken.test(event.sessionId || "") && safeToken.test(event.event || "")).slice(-maxEvents);
     }
   } catch { /* localStorage may be unavailable */ }
+  let history = [];
+  try {
+    const old = JSON.parse(localStorage.getItem(historyKey) || "[]");
+    if (Array.isArray(old)) history = old.filter(e => e && safeToken.test(e.event || "")).slice(-maxEvents);
+  } catch { /* no persistent history */ }
   let flushTimer = null;
   let persistTimer = null;
   let flushing = false;
@@ -42,7 +48,10 @@
   function persist() {
     if (persistTimer !== null) clearTimeout(persistTimer);
     persistTimer = null;
-    try { localStorage.setItem(storageKey, JSON.stringify(events)); } catch { /* quota/privacy mode */ }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(events));
+      localStorage.setItem(historyKey, JSON.stringify(history));
+    } catch { /* quota/privacy mode */ }
   }
   function schedulePersist() {
     if (persistTimer === null) persistTimer = setTimeout(persist, 150);
@@ -59,7 +68,9 @@
       }
     }
     events.push(item);
+    history.push(item);
     if (events.length > maxEvents) events.splice(0, events.length - maxEvents);
+    if (history.length > maxEvents) history.splice(0, history.length - maxEvents);
     schedulePersist();
     if (allowedToFlush) scheduleFlush();
   }
@@ -127,7 +138,8 @@
     persist();
     const body = JSON.stringify({
       exportedAt: new Date().toISOString(), sessionId, note: "metadata_only",
-      bufferedEvents: events
+      bufferedEvents: history,
+      unsentEventCount: events.length
     }, null, 2);
     const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
     const link = document.createElement("a");
