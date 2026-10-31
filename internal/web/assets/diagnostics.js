@@ -155,10 +155,19 @@
     const current = performance.now();
     const gap = current - lastBeat;
     if (document.visibilityState === "visible" && gap > 2500) {
-      record("browser.loop.lag", { lagMs: Math.round(gap), revision, pending: activeDrafts });
+      record("browser.loop.lag", { lagMs: Math.round(gap - 1000), revision, pending: activeDrafts });
     }
     lastBeat = current;
   }, 1000);
+  // A heartbeat distinguishes an idle browser from a frozen or disconnected one.
+  // The existing lag detector above records long event-loop stalls on recovery.
+  setInterval(() => {
+    if (document.visibilityState === "visible") {
+      record("browser.heartbeat", {
+        revision, pending: activeDrafts, queue: events.length
+      });
+    }
+  }, 15000);
   addEventListener("online", () => { record("network.online"); scheduleFlush(400); });
   addEventListener("offline", () => record("network.offline"));
   addEventListener("error", e => record("browser.error", { errorName: e.error?.name || "Error" }));

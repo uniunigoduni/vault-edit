@@ -22,6 +22,15 @@ const state = {
 };
 const diag = window.VaultEditDiagnostics;
 document.getElementById("diagnosticExportBtn")?.addEventListener("click", () => diag?.exportEvents());
+document.getElementById("diagnosticServerExportBtn")?.addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = "/api/diagnostics/export";
+  link.download = "vault-edit-server-diagnostics.zip";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  diag?.record("diagnostics.server.export");
+});
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
 const fontStackStorageKey = "vault-edit-font-stack-v1";
@@ -1174,6 +1183,7 @@ async function saveEditor(options = {}) {
     operationId: saveOperationId, revision: diag?.revision || 0,
     pending: diag?.activeDrafts || 0
   });
+  try {
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
   if (state.draftPromise) {
@@ -1227,6 +1237,10 @@ async function saveEditor(options = {}) {
   }
   diag?.record("editor.save.finish", { operationId: saveOperationId, revision: diag?.revision || 0 });
   return { result, message, wasNew };
+  } catch (err) {
+    diag?.record("editor.save.error", { operationId: saveOperationId, errorName: err?.name || "Error" });
+    throw err;
+  }
 }
 
 function updateEditorStatus() {
@@ -1340,14 +1354,17 @@ function saveDraft(useBeacon) {
   if (!payload) return;
   const body = JSON.stringify(payload);
   const draftOperationId = diag?.id() || "";
+  const beaconURL = diag
+    ? `/api/draft?diagOperationId=${encodeURIComponent(draftOperationId)}&diagSessionId=${encodeURIComponent(diag.sessionId)}`
+    : "/api/draft";
   if (useBeacon && navigator.sendBeacon) {
-    const queued = navigator.sendBeacon("/api/draft", new Blob([body], { type: "application/json" }));
+    const queued = navigator.sendBeacon(beaconURL, new Blob([body], { type: "application/json" }));
     diag?.record("draft.beacon", { operationId: draftOperationId, state: queued ? "queued" : "rejected", bytes: body.length });
     return;
   }
   if (useBeacon) {
     diag?.record("draft.keepalive.start", { operationId: draftOperationId, bytes: body.length });
-    fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
+    fetch(beaconURL, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
       .then(response => diag?.record("draft.keepalive.finish", { operationId: draftOperationId, httpStatus: response.status }))
       .catch(err => diag?.record("draft.keepalive.error", { operationId: draftOperationId, errorName: err?.name || "Error" }));
     return;
