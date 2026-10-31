@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -71,7 +72,7 @@ func Start(app *runtime.App) (*Server, error) {
 	mux.Handle("/", pwaStaticHeaders(http.FileServer(http.FS(assets))))
 
 	server := &http.Server{
-		Handler:           mux,
+		Handler:           traceHTTP(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	wrapped := &Server{server: server, listener: listener}
@@ -219,6 +220,7 @@ type authCompleteRequest struct {
 
 func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", a.status)
+	mux.HandleFunc("/api/diagnostics/events", a.requireLogin(a.diagnosticEvents))
 	mux.HandleFunc("/api/login", a.loginHandler)
 	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
 	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
@@ -594,11 +596,15 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
 		return
 	}
+	startDrive := time.Now()
+	slog.Info("drive.file.save.acquire.start", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")))
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
+		slog.Warn("drive.file.save.acquire.failed", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(startDrive).Milliseconds())
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
+	slog.Info("drive.file.save.transfer.start", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "content_bytes", len(req.Content), "acquire_ms", time.Since(startDrive).Milliseconds())
 	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
 		ParentID: req.ParentID,
 		Name:     req.Name,
@@ -606,9 +612,11 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		Snapshot: req.Snapshot,
 	})
 	if err != nil {
+		slog.Warn("drive.file.save.transfer.failed", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(startDrive).Milliseconds())
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
+	slog.Info("drive.file.save.transfer.finish", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(startDrive).Milliseconds())
 	writeJSON(w, result)
 }
 
