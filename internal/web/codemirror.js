@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
@@ -57,6 +57,7 @@ const markdownHighlight = syntaxHighlighting(HighlightStyle.define([
 ]));
 
 export function createEditor({ parent, doc, onChange, placeholderText }) {
+  const editable = new Compartment();
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -66,6 +67,7 @@ export function createEditor({ parent, doc, onChange, placeholderText }) {
         drawSelection(),
         dropCursor(),
         EditorView.lineWrapping,
+        editable.of(EditorView.editable.of(true)),
         placeholder(placeholderText || ""),
         markdown(),
         markdownHighlight,
@@ -83,6 +85,9 @@ export function createEditor({ parent, doc, onChange, placeholderText }) {
     },
     getValue() {
       return view.state.doc.toString();
+    },
+    setEditable(enabled) {
+      view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!!enabled)) });
     },
     destroy() {
       view.destroy();

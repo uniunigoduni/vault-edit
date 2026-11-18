@@ -6,6 +6,11 @@ const state = {
   drafts: [],
   draftTimer: null,
   draftPromise: null,
+  savePromise: null,
+  diaryMutationVersion: 0,
+  diaryOptimisticEntries: new Map(),
+  diaryRefreshInFlight: false,
+  diaryCreating: false,
   pendingRequests: 0,
   unsavedExit: null,
   themeSaving: false,
@@ -20,6 +25,8 @@ const state = {
   fontDrag: null,
   fontSaving: false
 };
+const diag = window.VaultEditDiagnostics;
+document.getElementById("diagnosticExportBtn")?.addEventListener("click", () => diag?.exportEvents());
 const mobileQuery = window.matchMedia("(max-width: 900px)");
 const fontStorageKey = "vault-edit-font-choice";
 const fontStackStorageKey = "vault-edit-font-stack-v1";
@@ -162,6 +169,7 @@ const text = {
     diaryEmpty: "日記がまだありません",
     diaryCreated: name => `作成しました: ${name}`,
     diaryListMissing: "日記一覧を読み込めませんでした",
+    listRefreshFailed: "一覧を更新できませんでした",
     diaryAutoCreated: name => `今日の日記を自動作成しました: ${name}`
   },
   en: {
@@ -269,6 +277,7 @@ const text = {
     diaryEmpty: "No diary entries yet",
     diaryCreated: name => `Created: ${name}`,
     diaryListMissing: "Could not load the diary list",
+    listRefreshFailed: "Could not refresh the list",
     diaryAutoCreated: name => `Automatically created today's diary: ${name}`
   }
 };
@@ -428,8 +437,11 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function boot() {
+  diag?.record("app.boot.start");
   try {
     state.status = await api("/api/status");
+    diag?.setAuthenticated(state.status.webAuthenticated);
+    diag?.record("app.boot.status", { state: state.status.webAuthenticated ? "authenticated" : "login" });
     applyLanguageFromStatus();
     applyThemeFromStatus();
     await syncFontStackFromStatus();
@@ -660,6 +672,7 @@ async function fetchDiaryNotice() {
 }
 
 function renderEditor(doc) {
+  diag?.record("editor.open", { state: doc.snapshot ? "existing" : "new" });
   destroyCodeEditor();
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
@@ -690,7 +703,7 @@ function renderEditor(doc) {
   mountCodeEditor(state.editor.content);
   updateEditorStatus();
   updateEditorMetrics();
-  document.getElementById("saveBtn").addEventListener("click", () => saveEditor());
+  document.getElementById("saveBtn").addEventListener("click", () => { saveEditor().catch(err => setStatus(err.message)); });
   document.getElementById("discardBtn").addEventListener("click", async () => {
     await confirmUnsavedExit(state.returnView || renderExplorer);
   });
@@ -709,26 +722,94 @@ async function renderDiaryView(message = "", options = {}) {
   const preserveEditor = !!state.editor;
   if (!preserveEditor) showExplorerMode();
   state.returnView = renderDiaryView;
-  setStatus(message || t("diaryViewTitle"));
+  if (!options.silent) setStatus(message || t("diaryViewTitle"));
   const mySeq = ++state.diaryFetchSeq;
-  if (state.diaryEntriesCache) {
+  const mutationVersion = state.diaryMutationVersion;
+  if (state.diaryEntriesCache && !options.silent) {
     renderDiaryRows(state.diaryEntriesCache);
   }
   let entries;
   try {
-    entries = await api(options.refresh ? "/api/diary/list?refresh=1" : "/api/diary/list");
+    entries = await api(options.refresh ? "/api/diary/list?refresh=1" : "/api/diary/list",
+      { silentRequest: !!options.silent });
   } catch (err) {
-    if (mySeq !== state.diaryFetchSeq) return;
+    if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView) return;
     if (!state.diaryEntriesCache) {
       setStatus(err.message || t("diaryListMissing"));
       renderDiaryRows([]);
     }
     return;
   }
+  if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView ||
+      mutationVersion !== state.diaryMutationVersion) return;
+  const visibleEntries = mergeDiaryServerEntries(entries);
+  if (options.silent && sameDiaryEntries(state.diaryEntriesCache, visibleEntries)) return;
+  state.diaryEntriesCache = visibleEntries;
+  renderDiaryRows(visibleEntries);
+}
+
+function sameDiaryEntries(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+    a.every((entry, i) => {
+      const other = b[i];
+      return entry.file.id === other.file.id &&
+        entry.file.name === other.file.name &&
+        entry.file.modifiedTime === other.file.modifiedTime &&
+        entry.parentId === other.parentId;
+    });
+}
+
+// Keep locally confirmed Drive writes visible until the listing API sees them.
+function mergeDiaryServerEntries(serverEntries) {
+  const next = [...serverEntries];
+  const now = Date.now();
+  for (const [id, pending] of state.diaryOptimisticEntries) {
+    if (now - pending.savedAt > 180000) {
+      state.diaryOptimisticEntries.delete(id);
+      continue;
+    }
+    const index = next.findIndex(entry => entry.file.id === id);
+    if (index >= 0 && next[index].file.name === pending.entry.file.name) {
+      state.diaryOptimisticEntries.delete(id);
+    } else if (index >= 0) {
+      next[index] = pending.entry;
+    } else {
+      next.push(pending.entry);
+    }
+  }
+  next.sort((a, b) => a.file.name < b.file.name ? 1 : a.file.name > b.file.name ? -1 : 0);
+  next.forEach((entry, i) => { entry.dayBoundary = i === next.length - 1 || entry.date !== next[i+1].date; });
+  return next;
+}
+
+function applySavedDiaryFile(file, parentId) {
+  if (state.returnView !== renderDiaryView) return;
+  const date = /^(\d{4}-\d{2}-\d{2})(?: \(\d+\))?\.md$/i.exec(file.name)?.[1];
+  const entries = Array.isArray(state.diaryEntriesCache) ? [...state.diaryEntriesCache] : [];
+  const index = entries.findIndex(entry => entry.file.id === file.id);
+  if (index >= 0) entries.splice(index, 1);
+  if (date) {
+    const entry = { file, parentId, date, dayBoundary: false };
+    entries.push(entry);
+    state.diaryOptimisticEntries.set(file.id, { entry, savedAt: Date.now() });
+  } else {
+    state.diaryOptimisticEntries.delete(file.id);
+  }
+  entries.sort((a, b) => a.file.name < b.file.name ? 1 : a.file.name > b.file.name ? -1 : 0);
+  entries.forEach((entry, i) => { entry.dayBoundary = i === entries.length - 1 || entry.date !== entries[i+1].date; });
   state.diaryEntriesCache = entries;
-  if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView) return;
+  state.diaryMutationVersion++;
   renderDiaryRows(entries);
 }
+
+// Other tabs' updates become visible as the background server cache is refreshed.
+setInterval(() => {
+  if (state.returnView === renderDiaryView && document.visibilityState === "visible" &&
+      !state.savePromise && !state.diaryRefreshInFlight) {
+    state.diaryRefreshInFlight = true;
+    renderDiaryView("", { silent: true }).finally(() => { state.diaryRefreshInFlight = false; });
+  }
+}, 12000);
 
 function renderDiaryRows(entries) {
   const preserveEditor = !!state.editor;
@@ -745,12 +826,24 @@ function renderDiaryRows(entries) {
   els.list.querySelector('[data-action="back"]').addEventListener("click", async () => {
     await renderExplorer();
   });
-  els.list.querySelector('[data-action="create-today"]').addEventListener("click", async () => {
-    await confirmUnsavedExit(async () => {
-      const result = await api("/api/diary/create-today", { method: "POST" });
-      await openDiaryFile(result.file, result.parentId);
-      await renderDiaryView(t("diaryCreated", result.file.name));
-    });
+  const createButton = els.list.querySelector('[data-action="create-today"]');
+  createButton.addEventListener("click", async () => {
+    if (state.diaryCreating) return;
+    state.diaryCreating = true;
+    createButton.disabled = true;
+    try {
+      await confirmUnsavedExit(async () => {
+        const result = await api("/api/diary/create-today", { method: "POST" });
+        applySavedDiaryFile(result.file, result.parentId);
+        await openDiaryFile(result.file, result.parentId);
+        void renderDiaryView(t("diaryCreated", result.file.name));
+      });
+    } catch (err) {
+      setStatus(err.message);
+    } finally {
+      state.diaryCreating = false;
+      if (createButton.isConnected) createButton.disabled = false;
+    }
   });
   els.list.querySelectorAll("[data-index]").forEach(row => {
     row.addEventListener("click", async () => {
@@ -993,6 +1086,7 @@ function mountCodeEditor(content) {
 
 function destroyCodeEditor() {
   if (!state.codeEditor) return;
+  diag?.record("editor.destroy", { revision: diag?.revision || 0 });
   state.codeEditor.destroy();
   state.codeEditor = null;
 }
@@ -1007,6 +1101,9 @@ function getEditorContent() {
 }
 
 async function confirmUnsavedExit(action) {
+  if (state.savePromise) {
+    try { await state.savePromise; } catch (err) { setStatus(err.message); return false; }
+  }
   if (!state.editor) {
     await action();
     return true;
@@ -1142,6 +1239,7 @@ function setUnsavedExitBusy(dialog, busy, message) {
 }
 
 async function discardCurrentEditor() {
+  diag?.record("editor.discard.start", { pending: diag?.activeDrafts || 0 });
   const editor = state.editor;
   if (!editor) return;
   const refreshDiary = state.returnView === renderDiaryView;
@@ -1160,10 +1258,46 @@ function hasUnsavedEditorChanges() {
   return payload.name !== payload.originalName || payload.content !== payload.originalContent;
 }
 
-async function saveEditor(options = {}) {
+function setSaveBusy(busy) {
+  const save = document.getElementById("saveBtn");
+  const discard = document.getElementById("discardBtn");
+  const pane = document.getElementById("editorPane");
+  if (save) {
+    save.disabled = busy;
+    save.textContent = busy ? t("saving") : t("save");
+    save.setAttribute("aria-busy", String(busy));
+  }
+  if (discard) discard.disabled = busy;
+  const fileName = document.getElementById("fileName");
+  if (fileName) fileName.disabled = busy;
+  state.codeEditor?.setEditable?.(!busy);
+  if (pane) pane.setAttribute("aria-busy", String(busy));
+}
+
+function saveEditor(options = {}) {
+  if (state.savePromise) return state.savePromise;
+  setSaveBusy(true);
+  setStatus(t("savingFile", displayMarkdownName(document.getElementById("fileName")?.value || state.editor?.name || "")));
+  const promise = performSaveEditor(options)
+    .catch(err => { setStatus(err.message); throw err; })
+    .finally(() => { state.savePromise = null; setSaveBusy(false); });
+  state.savePromise = promise;
+  return promise;
+}
+
+async function performSaveEditor(options = {}) {
+  const saveOperationId = diag?.id() || "";
+  diag?.record("editor.save.start", {
+    operationId: saveOperationId, revision: diag?.revision || 0,
+    pending: diag?.activeDrafts || 0
+  });
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
-  if (state.draftPromise) await state.draftPromise;
+  if (state.draftPromise) {
+    diag?.record("editor.save.waitdraft.start", { operationId: saveOperationId, pending: diag?.activeDrafts || 0 });
+    await state.draftPromise;
+    diag?.record("editor.save.waitdraft.finish", { operationId: saveOperationId, pending: diag?.activeDrafts || 0 });
+  }
   const editor = state.editor;
   if (!editor) return null;
   const name = document.getElementById("fileName").value;
@@ -1171,20 +1305,22 @@ async function saveEditor(options = {}) {
   const wasNew = !editor.snapshot;
   setStatus(t("savingFile", displayMarkdownName(name)));
   const result = await api("/api/save", {
+    diagOperationId: saveOperationId,
     method: "POST",
     body: JSON.stringify({
       parentId: editor.parentId,
       name,
       content,
-      snapshot: editor.snapshot
+      snapshot: editor.snapshot,
+      clientMutationId: editor.mutationId
     })
   });
   const message = saveStatus(result, wasNew);
   const returnView = state.returnView || renderExplorer;
-  await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
-  state.diaryEntriesCache = null;
   const savedName = result.name || result.file.name;
   document.getElementById("fileName").value = savedName;
+  // Finalize the returned file ID before unrelated draft/list network calls.
+  // A transient failure there must not trigger another new-file create.
   state.editor = {
     ...editor,
     name: savedName,
@@ -1198,19 +1334,37 @@ async function saveEditor(options = {}) {
       modifiedTime: result.file.modifiedTime,
       md5Checksum: result.file.md5Checksum
     },
-    isNew: false
+    isNew: false,
+    mutationId: newDraftID()
   };
+  try {
+    await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
+  } catch (err) {
+    diag?.record("draft.cleanup.error", { operationId: saveOperationId, errorName: err?.name || "Error" });
+  }
   if (returnView === renderDiaryView) {
-    await renderDiaryView(message, { refresh: true });
+    applySavedDiaryFile(result.file, editor.parentId);
+    setStatus(message);
+    // Do not hold the save operation open for a recursive Drive listing.
+    if (options.refresh !== false) void renderDiaryView(message);
   } else if (options.refresh !== false) {
-    await returnView(message);
+    try {
+      await returnView(message);
+    } catch (err) {
+      // The Drive save already completed. Report only the list failure.
+      diag?.record("list.refresh.error", { errorName: err?.name || "Error" });
+      if (err.code === oauthReauthRequiredCode) throw err;
+      setStatus(message + " (" + t("listRefreshFailed") + ")");
+    }
   } else {
     setStatus(message);
   }
+  diag?.record("editor.save.finish", { operationId: saveOperationId, revision: diag?.revision || 0 });
   return { result, message, wasNew };
 }
 
 function updateEditorStatus() {
+  if (state.savePromise) return;
   const input = document.getElementById("fileName");
   if (!input || !state.editor) return;
   const name = displayMarkdownName(input.value);
@@ -1276,7 +1430,8 @@ function normalizeEditorDoc(doc) {
     content,
     draftId: doc.draftId || (doc.snapshot ? `file:${doc.snapshot.id}` : `new:${newDraftID()}`),
     originalName: doc.originalName ?? name,
-    originalContent: doc.originalContent ?? content
+    originalContent: doc.originalContent ?? content,
+    mutationId: doc.mutationId || newDraftID()
   };
 }
 
@@ -1303,11 +1458,14 @@ function newDraftID() {
 }
 
 function scheduleDraftSave() {
+  const revision = diag?.editorChanged() || 0;
   clearTimeout(state.draftTimer);
+  diag?.record("draft.timer.scheduled", { revision, pending: diag?.activeDrafts || 0 });
   state.draftTimer = setTimeout(() => saveDraft(false), 700);
 }
 
 function flushDraft(useBeacon) {
+  diag?.record("draft.flush", { state: useBeacon ? "beacon" : "regular", pending: diag?.activeDrafts || 0 });
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
   saveDraft(useBeacon);
@@ -1317,17 +1475,29 @@ function saveDraft(useBeacon) {
   const payload = currentDraftPayload();
   if (!payload) return;
   const body = JSON.stringify(payload);
+  const draftOperationId = diag?.id() || "";
   if (useBeacon && navigator.sendBeacon) {
-    navigator.sendBeacon("/api/draft", new Blob([body], { type: "application/json" }));
+    const queued = navigator.sendBeacon("/api/draft", new Blob([body], { type: "application/json" }));
+    diag?.record("draft.beacon", { operationId: draftOperationId, state: queued ? "queued" : "rejected", bytes: body.length });
     return;
   }
   if (useBeacon) {
-    fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+    diag?.record("draft.keepalive.start", { operationId: draftOperationId, bytes: body.length });
+    fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
+      .then(response => diag?.record("draft.keepalive.finish", { operationId: draftOperationId, httpStatus: response.status }))
+      .catch(err => diag?.record("draft.keepalive.error", { operationId: draftOperationId, errorName: err?.name || "Error" }));
     return;
   }
-  state.draftPromise = api("/api/draft", { method: "POST", body })
-    .catch(err => setStatus(err.message))
+  const started = performance.now();
+  diag?.draftStarted(draftOperationId, body.length);
+  state.draftPromise = api("/api/draft", { method: "POST", body, diagOperationId: draftOperationId })
+    .then(() => diag?.draftFinished(draftOperationId, performance.now() - started, "ok"))
+    .catch(err => {
+      diag?.draftFinished(draftOperationId, performance.now() - started, "failed", err?.name || "Error");
+      setStatus(err.message);
+    })
     .finally(() => {
+      diag?.record("draft.promise.cleared", { operationId: draftOperationId, pending: diag?.activeDrafts || 0 });
       state.draftPromise = null;
     });
 }
@@ -1372,19 +1542,46 @@ function renderDraftWarning() {
 }
 
 async function api(path, options = {}) {
-  startLoading();
+  const { diagOperationId = "", silentRequest = false, ...fetchOptions } = options;
+  const requestId = diag?.id() || "";
+  const started = performance.now();
+  const route = path.split("?")[0].replaceAll("/", ".");
+  let httpStatus = 0;
+  let requestState = "finished";
+  if (!silentRequest) startLoading();
+  diag?.record("http.request.start", {
+    operationId: diagOperationId, requestId, category: route,
+    pending: state.pendingRequests
+  });
+  const slowTimer = setTimeout(() => diag?.record("http.request.slow", {
+    operationId: diagOperationId, requestId, category: route,
+    elapsedMs: performance.now() - started, pending: state.pendingRequests
+  }), 10000);
   try {
     const response = await fetch(path, {
-      headers: { "Content-Type": "application/json" },
-      ...options
+      ...fetchOptions,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Vault-Request-ID": requestId,
+        "X-Vault-Session-ID": diag?.sessionId || "",
+        ...(diagOperationId ? { "X-Vault-Operation-ID": diagOperationId } : {}),
+        ...(fetchOptions.headers || {})
+      }
+    });
+    httpStatus = response.status;
+    diag?.record("http.response.headers", {
+      operationId: diagOperationId, requestId, category: route,
+      elapsedMs: performance.now() - started, httpStatus
     });
     const data = await response.json();
     if (!response.ok) {
+      requestState = "http_error";
       const err = new Error(data.error || response.statusText);
       err.code = data.code || "";
       if (response.status === 401 && data.code === oauthReauthRequiredCode) {
         handleOAuthReauthRequired(err.message);
       } else if (response.status === 401 && path !== "/api/login") {
+        diag?.setAuthenticated(false);
         state.status = {
           ...(state.status || {}),
           webLoginRequired: true,
@@ -1396,8 +1593,21 @@ async function api(path, options = {}) {
       throw err;
     }
     return data;
+  } catch (err) {
+    if (requestState !== "http_error") requestState = "network_error";
+    diag?.record("http.request.error", {
+      operationId: diagOperationId, requestId, category: route,
+      httpStatus, errorName: err?.name || "Error", elapsedMs: performance.now() - started
+    });
+    throw err;
   } finally {
-    stopLoading();
+    clearTimeout(slowTimer);
+    if (!silentRequest) stopLoading();
+    diag?.record("http.request.finish", {
+      operationId: diagOperationId, requestId, category: route,
+      state: requestState, httpStatus, elapsedMs: performance.now() - started,
+      pending: state.pendingRequests
+    });
   }
 }
 
@@ -1496,7 +1706,7 @@ function applyStaticLanguage() {
 function updateEditorButtons() {
   const save = document.getElementById("saveBtn");
   const discard = document.getElementById("discardBtn");
-  if (save) save.textContent = t("save");
+  if (save) save.textContent = state.savePromise ? t("saving") : t("save");
   if (discard) discard.textContent = t("back");
 }
 

@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"vaultedit/internal/auth"
@@ -71,7 +72,7 @@ func Start(app *runtime.App) (*Server, error) {
 	mux.Handle("/", pwaStaticHeaders(http.FileServer(http.FS(assets))))
 
 	server := &http.Server{
-		Handler:           mux,
+		Handler:           instrumentAPIRequests(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	wrapped := &Server{server: server, listener: listener}
@@ -109,8 +110,10 @@ func (s *Server) Close() error {
 }
 
 type apiServer struct {
-	app   *runtime.App
-	login *loginManager
+	app            *runtime.App
+	login          *loginManager
+	saveMu         sync.Mutex
+	saveOperations map[string]*saveOperation
 }
 
 type statusResponse struct {
@@ -168,10 +171,11 @@ type fontResponse struct {
 }
 
 type saveRequest struct {
-	ParentID string             `json:"parentId"`
-	Name     string             `json:"name"`
-	Content  string             `json:"content"`
-	Snapshot *core.FileSnapshot `json:"snapshot"`
+	ClientMutationID string             `json:"clientMutationId"`
+	ParentID         string             `json:"parentId"`
+	Name             string             `json:"name"`
+	Content          string             `json:"content"`
+	Snapshot         *core.FileSnapshot `json:"snapshot"`
 }
 
 type draftSaveRequest struct {
@@ -219,6 +223,7 @@ type authCompleteRequest struct {
 
 func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", a.status)
+	mux.HandleFunc("/api/diagnostics/events", a.requireLogin(a.diagnosticsEvents))
 	mux.HandleFunc("/api/login", a.loginHandler)
 	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
 	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
@@ -599,16 +604,23 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
-	result, err := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
-		ParentID: req.ParentID,
-		Name:     req.Name,
-		Content:  req.Content,
-		Snapshot: req.Snapshot,
+	result, conflict, err := a.saveOnce(r.Context(), req, func() (drive.SaveResult, error) {
+		return drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
+			ParentID: req.ParentID,
+			Name:     req.Name,
+			Content:  req.Content,
+			Snapshot: req.Snapshot,
+		})
 	})
+	if conflict {
+		writeError(w, http.StatusConflict, fmt.Errorf("idempotency key reused for different content"))
+		return
+	}
 	if err != nil {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.app.UpsertDiaryListCache(result.File, req.ParentID, false)
 	writeJSON(w, result)
 }
 
@@ -811,7 +823,7 @@ func (a *apiServer) diaryCreateToday(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
-	a.app.InvalidateDiaryListCache()
+	a.app.UpsertDiaryListCache(file, parentID, true)
 	writeJSON(w, diaryCreateResponse{File: file, ParentID: parentID})
 }
 

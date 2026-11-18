@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
+	"sort"
 	"sync"
 	"time"
 
@@ -26,6 +28,9 @@ const diaryTickInterval = 5 * time.Minute
 // RefreshDiaryListCacheAsync) so a stalled Drive call can't wedge diaryListRefreshing true
 // forever and silently stop the cache from ever updating again.
 const diaryListRefreshTimeout = 2 * time.Minute
+const // Full recursive Drive scans are expensive; local saves update the cache
+// directly and the background scan is reserved for external changes.
+diaryListMinRefreshInterval = 60 * time.Second
 
 const Version = "0.8.5"
 
@@ -42,9 +47,12 @@ type App struct {
 	lanURLs       []string
 	diaryNotice   *diaryNotice
 
-	diaryListCache      []diary.Entry
-	diaryListCacheReady bool
-	diaryListRefreshing bool
+	diaryListCache          []diary.Entry
+	diaryListCacheReady     bool
+	diaryListRefreshing     bool
+	diaryListEpoch          uint64
+	diaryListUpdatedAt      time.Time
+	diaryListRefreshAttempt time.Time
 }
 
 // diaryNotice records the diary file the background ticker most recently auto-created, so the
@@ -217,6 +225,7 @@ func (a *App) runDiaryTick() {
 		// Warm the list cache right away instead of just invalidating it, so the day's
 		// first Web UI visit after the date rolled over already gets a ready cache
 		// instead of triggering its own slow synchronous fetch.
+		a.UpsertDiaryListCache(file, parentID, true)
 		a.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
 	}
 }
@@ -262,43 +271,79 @@ func (a *App) DiaryListCache() ([]diary.Entry, bool) {
 func (a *App) SetDiaryListCache(entries []diary.Entry) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.diaryListCache = entries
+	a.setDiaryListCacheLocked(entries)
+}
+func (a *App) setDiaryListCacheLocked(entries []diary.Entry) {
+	a.diaryListCache = append([]diary.Entry(nil), entries...)
 	a.diaryListCacheReady = true
+	a.diaryListUpdatedAt = time.Now()
+	a.diaryListEpoch++
 }
 
-// InvalidateDiaryListCache clears the diary list cache, forcing the next request to do a full
-// synchronous fetch instead of serving stale data. Called right after anything that changes what
-// the list should contain (a manually or automatically created diary file, a settings change),
-// so callers are not left looking at a list missing their own just-created file.
 func (a *App) InvalidateDiaryListCache() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.diaryListEpoch++
 	a.diaryListCache = nil
 	a.diaryListCacheReady = false
 }
 
-// RefreshDiaryListCacheAsync re-fetches the diary list in the background and updates the cache
-// for the next request to see, without making the current request wait on it. It is a no-op if a
-// refresh is already in flight, so repeated cache-hit requests (e.g. several browser tabs open to
-// the diary view) don't each start their own redundant recursive Drive walk.
+var diaryCacheFilename = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2})(?: \\([0-9]+\\))?\\.md$")
+
+// UpsertDiaryListCache updates known cached diary files immediately, without
+// a full recursive Google Drive scan. New entries can only be inserted when
+// their parent is already known, or when trusted diary-create code opts in.
+func (a *App) UpsertDiaryListCache(file core.FileMeta, parentID string, trustedCreate bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.diaryListCacheReady {
+		return
+	}
+	match := diaryCacheFilename.FindStringSubmatch(file.Name)
+	next := make([]diary.Entry, 0, len(a.diaryListCache)+1)
+	found := false
+	knownParent := false
+	for _, entry := range a.diaryListCache {
+		if entry.ParentID == parentID {
+			knownParent = true
+		}
+		if entry.File.ID == file.ID {
+			found = true
+			continue
+		}
+		next = append(next, entry)
+	}
+	if !found && !knownParent && !trustedCreate {
+		return
+	}
+	if len(match) > 0 {
+		next = append(next, diary.Entry{File: file, ParentID: parentID, Date: match[1]})
+	}
+	sort.SliceStable(next, func(i, j int) bool { return next[i].File.Name > next[j].File.Name })
+	for i := range next {
+		next[i].DayBoundary = i == len(next)-1 || next[i].Date != next[i+1].Date
+	}
+	a.setDiaryListCacheLocked(next)
+}
+
+// RefreshDiaryListCacheAsync updates stale cached data without blocking a
+// viewer. Each fetch is tied to the cache generation at its start so a save
+// or synchronous refresh cannot be overwritten by an older Drive result.
 func (a *App) RefreshDiaryListCacheAsync(client drive.Client, vaultRootID string, settings diary.Settings) {
 	a.mu.Lock()
-	if a.diaryListRefreshing {
+	now := time.Now()
+	if a.diaryListRefreshing ||
+		(a.diaryListCacheReady && now.Sub(a.diaryListUpdatedAt) < diaryListMinRefreshInterval) ||
+		now.Sub(a.diaryListRefreshAttempt) < diaryListMinRefreshInterval {
 		a.mu.Unlock()
 		return
 	}
 	a.diaryListRefreshing = true
+	a.diaryListRefreshAttempt = now
+	generation := a.diaryListEpoch
 	a.mu.Unlock()
-
 	go func() {
-		defer func() {
-			a.mu.Lock()
-			a.diaryListRefreshing = false
-			a.mu.Unlock()
-		}()
-		// Bounded, not context.Background(), so a hung Drive call (network stall, silent
-		// retry loop) times out instead of leaving diaryListRefreshing stuck true forever,
-		// which would otherwise block every future refresh attempt from ever starting.
+		defer func() { a.mu.Lock(); a.diaryListRefreshing = false; a.mu.Unlock() }()
 		ctx, cancel := context.WithTimeout(context.Background(), diaryListRefreshTimeout)
 		defer cancel()
 		entries, err := diary.ListDiaryEntries(ctx, client, vaultRootID, settings)
@@ -306,7 +351,11 @@ func (a *App) RefreshDiaryListCacheAsync(client drive.Client, vaultRootID string
 			log.Printf("diary: background list refresh failed: %v", err)
 			return
 		}
-		a.SetDiaryListCache(entries)
+		a.mu.Lock()
+		if a.diaryListEpoch == generation {
+			a.setDiaryListCacheLocked(entries)
+		}
+		a.mu.Unlock()
 	}()
 }
 

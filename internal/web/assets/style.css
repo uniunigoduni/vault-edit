@@ -1447,3 +1447,24 @@ body.font-dragging {
     min-height: 0;
   }
 }
+
+/* Distinguish an active write from a slow listing request. */
+.editorbar #saveBtn[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.8;
+}
+.editorbar #saveBtn[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-inline-end: 0.5em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: vault-save-spin 0.75s linear infinite;
+}
+@keyframes vault-save-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .editorbar #saveBtn[aria-busy="true"]::before { animation: none; }
+}

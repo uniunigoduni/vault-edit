@@ -74,7 +74,7 @@ func TestFontSettingsAssetsAndCachePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read sw.js: %v", err)
 	}
-	sw := string(swBytes)
+	sw := strings.ReplaceAll(string(swBytes), "\r\n", "\n")
 	if !strings.Contains(sw, `const FONT_CACHE_NAME = "vault-edit-fonts-v1"`) {
 		t.Error("font cache is missing")
 	}
