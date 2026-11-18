@@ -30,7 +30,7 @@ func (a *apiServer) saveOnce(ctx context.Context, req saveRequest, execute func(
 		result, err := execute()
 		return result, false, err
 	}
-	if !diagnosticToken.MatchString(req.ClientMutationID) {
+	if !safeDiagnosticToken.MatchString(req.ClientMutationID) {
 		return empty, true, nil
 	}
 	payload, _ := json.Marshal(req)

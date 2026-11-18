@@ -226,6 +226,17 @@ Enabling the feature also shows a 📔 icon in the topbar; clicking it opens the
 
 Statistics such as total character counts and streak days are not implemented, since computing them would require downloading every diary file's content from Google Drive on every view, which gets expensive as the diary grows.
 
+## Diagnostics (Web UI)
+
+The settings menu (⚙) provides **診断ログを保存** (browser JSON) and **サーバーログを保存** (authenticated server ZIP). The two logs share session, operation, and request IDs so stalled edit/draft/API flows can be traced across the network.
+
+- The browser records edit events, draft saves, API round trips, navigation, connectivity, event-loop delays, and a heartbeat every 15 seconds while visible. Failed uploads are retained locally and retried.
+- The Go server records API timings, draft store lock/write steps and file-save stages as structured JSONL in `vault-edit_data/diagnostics/`, with rotation and seven-day retention. The same structured events are also written to journald.
+- Diagnostics intentionally exclude note contents, file names, cookies, OAuth tokens and request bodies.
+- Instrumentation does not change draft save ordering, retries, or timeout behavior.
+
+The browser retains the latest 450 events and discards older ones when full. Downloading server logs requires an authenticated Web UI session and only exports the allow-listed diagnostics files.
+
 ## PWA
 
 The Web UI includes a PWA manifest and service worker.

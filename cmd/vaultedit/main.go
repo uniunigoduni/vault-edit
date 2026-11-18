@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,6 +13,7 @@ import (
 	"golang.org/x/term"
 
 	"vaultedit/internal/config"
+	"vaultedit/internal/diagnostics"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/i18n"
 	"vaultedit/internal/runtime"
@@ -43,6 +46,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	if logger, logErr := diagnostics.NewLogger(paths.DataDir); logErr == nil {
+		slog.SetDefault(logger)
+		// Keep legacy log.Printf (which may include external error text) in
+		// journald only. The downloadable JSONL contains metadata-only slog events.
+		log.SetOutput(os.Stderr)
+		slog.Info("server.started", "component", "diagnostics", "version", runtime.Version, "mode", map[bool]string{true: "test", false: "normal"}[testMode])
+	} else {
+		fmt.Fprintf(os.Stderr, "診断ログファイルを作れません（journald は継続利用可能）: %v\n", logErr)
+	}
 	app := runtime.New(paths)
 	if testMode {
 		fmt.Println("テスト動作確認モードで起動しています。ダミーのストレージフォルダとダミーAPIを使い、OAuth認証はスキップします。")

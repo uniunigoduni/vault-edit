@@ -37,7 +37,7 @@ func TestServerFontCatalogMatchesBrowserCatalogOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read app.js: %v", err)
 	}
-	app := string(appBytes)
+	app := strings.ReplaceAll(string(appBytes), "\r\n", "\n")
 	start := strings.Index(app, "const fontCatalog = [")
 	end := strings.Index(app, "];\nconst fontCatalogByID")
 	if start < 0 || end <= start {

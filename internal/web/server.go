@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -72,7 +73,7 @@ func Start(app *runtime.App) (*Server, error) {
 	mux.Handle("/", pwaStaticHeaders(http.FileServer(http.FS(assets))))
 
 	server := &http.Server{
-		Handler:           instrumentAPIRequests(mux),
+		Handler:           traceHTTP(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	wrapped := &Server{server: server, listener: listener}
@@ -223,7 +224,8 @@ type authCompleteRequest struct {
 
 func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", a.status)
-	mux.HandleFunc("/api/diagnostics/events", a.requireLogin(a.diagnosticsEvents))
+	mux.HandleFunc("/api/diagnostics/events", a.requireLogin(a.diagnosticEvents))
+	mux.HandleFunc("/api/diagnostics/export", a.requireLogin(a.diagnosticExport))
 	mux.HandleFunc("/api/login", a.loginHandler)
 	mux.HandleFunc("/api/logout", a.requireLogin(a.logoutHandler))
 	mux.HandleFunc("/api/auth/start", a.requireLogin(a.authStart))
@@ -599,18 +601,29 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("ファイル名が不正です"))
 		return
 	}
+	acquireStarted := time.Now()
+	slog.Info("drive.file.save.acquire.start", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")))
 	client, err := a.app.Drive(r.Context())
 	if err != nil {
+		slog.Warn("drive.file.save.acquire.failed", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(acquireStarted).Milliseconds())
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
 	result, conflict, err := a.saveOnce(r.Context(), req, func() (drive.SaveResult, error) {
-		return drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
+		transferStarted := time.Now()
+		slog.Info("drive.file.save.transfer.start", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "content_bytes", len(req.Content), "acquire_ms", time.Since(acquireStarted).Milliseconds())
+		result, saveErr := drive.SaveMarkdown(r.Context(), client, drive.SaveRequest{
 			ParentID: req.ParentID,
 			Name:     req.Name,
 			Content:  req.Content,
 			Snapshot: req.Snapshot,
 		})
+		if saveErr != nil {
+			slog.Warn("drive.file.save.transfer.failed", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(transferStarted).Milliseconds())
+		} else {
+			slog.Info("drive.file.save.transfer.finish", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(transferStarted).Milliseconds())
+		}
+		return result, saveErr
 	})
 	if conflict {
 		writeError(w, http.StatusConflict, fmt.Errorf("idempotency key reused for different content"))

@@ -54,6 +54,9 @@ func TestPWAManifestMatchesStandaloneLANShortcutContract(t *testing.T) {
 	if !strings.Contains(sw, `"/diagnostics.js?v=1"`) {
 		t.Error("diagnostics script must be cached for offline use")
 	}
+	if !strings.Contains(index, `src="/diagnostics.js?v=1"`) {
+		t.Fatal("index must load diagnostics before app.js")
+	}
 	if !strings.Contains(sw, `"/manifest.webmanifest"`) {
 		t.Fatal("service worker must cache manifest.webmanifest")
 	}
