@@ -92,6 +92,9 @@ const text = {
     resetOAuth: "OAuthをリセット",
     resetVault: "ルートフォルダをリセット",
     loginRequired: "Web UIへのログインが必要です",
+    loginInvalidPassword: "パスワードが違います。もう一度入力してください。",
+    loginSubmit: "ログイン",
+    loginSubmitting: "確認中…",
     loginDescription: "ログインパスワードは実行端末の次のファイルに保存されています。",
     loginLAN: "ローカルネットワーク内の別端末からは、必要に応じて次のURLを開いてください。",
     noLAN: "LAN用URLを検出できませんでした。",
@@ -201,6 +204,9 @@ const text = {
     resetOAuth: "Reset OAuth",
     resetVault: "Reset root folder",
     loginRequired: "Web UI login is required",
+    loginInvalidPassword: "Incorrect password. Please try again.",
+    loginSubmit: "Login",
+    loginSubmitting: "Signing in...",
     loginDescription: "The login password is saved in this file on the machine running vault-edit.",
     loginLAN: "From another device on the local network, open one of these URLs if needed.",
     noLAN: "No LAN URL was detected.",
@@ -543,15 +549,44 @@ function renderLogin() {
     <p>${escapeHTML(t("loginLAN"))}</p>
     ${lan || `<p>${escapeHTML(t("noLAN"))}</p>`}
     <form id="loginForm" class="loginform">
-      <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Password" autofocus>
-      <button class="primary" type="submit">Login</button>
+      <input id="passwordInput" type="password" autocomplete="current-password" aria-describedby="loginError" placeholder="Password" autofocus>
+      <button class="primary" type="submit">${escapeHTML(t("loginSubmit"))}</button>
     </form>
+    <p id="loginError" class="loginerror hidden" role="alert" aria-live="assertive"></p>
   </section>`;
-  document.getElementById("loginForm").addEventListener("submit", async event => {
+  const form = document.getElementById("loginForm");
+  const passwordInput = document.getElementById("passwordInput");
+  const submitButton = form.querySelector('button[type="submit"]');
+  const errorLabel = document.getElementById("loginError");
+  const setLoginError = message => {
+    errorLabel.textContent = message;
+    errorLabel.classList.toggle("hidden", !message);
+    if (message) passwordInput.setAttribute("aria-invalid", "true");
+    else passwordInput.removeAttribute("aria-invalid");
+  };
+  passwordInput.addEventListener("input", () => setLoginError(""));
+  let submitting = false;
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    const password = document.getElementById("passwordInput").value;
-    await api("/api/login", { method: "POST", body: JSON.stringify({ password }) });
-    await boot();
+    if (submitting) return;
+    submitting = true;
+    submitButton.disabled = true;
+    submitButton.textContent = t("loginSubmitting");
+    form.setAttribute("aria-busy", "true");
+    setLoginError("");
+    try {
+      await api("/api/login", { method: "POST", body: JSON.stringify({ password: passwordInput.value }) });
+      await boot();
+    } catch (err) {
+      setLoginError(err.httpStatus === 401 ? t("loginInvalidPassword") : (err.message || String(err)));
+      passwordInput.focus();
+      passwordInput.select();
+    } finally {
+      submitting = false;
+      submitButton.disabled = false;
+      submitButton.textContent = t("loginSubmit");
+      form.removeAttribute("aria-busy");
+    }
   });
 }
 
@@ -1687,6 +1722,7 @@ async function api(path, options = {}) {
     if (!response.ok) {
       requestState = "http_error";
       const err = new Error(data.error || response.statusText);
+      err.httpStatus = response.status;
       err.code = data.code || "";
       if (response.status === 401 && data.code === oauthReauthRequiredCode) {
         handleOAuthReauthRequired(err.message);

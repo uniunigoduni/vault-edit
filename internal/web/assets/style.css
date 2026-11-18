@@ -1516,3 +1516,24 @@ body.font-dragging {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-list, .skeleton-editor { animation: none; }
 }
+
+
+/* The login error is kept near the password field, including on mobile. */
+.loginerror {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-line);
+  border-radius: 6px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.loginerror.hidden { display: none; }
+#passwordInput[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
