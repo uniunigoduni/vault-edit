@@ -11,6 +11,8 @@ const state = {
   diaryOptimisticEntries: new Map(),
   diaryRefreshInFlight: false,
   diaryCreating: false,
+  listLoadSeq: 0,
+  listSkeletonTimer: null,
   pendingRequests: 0,
   unsavedExit: null,
   themeSaving: false,
@@ -169,6 +171,7 @@ const text = {
     diaryEmpty: "日記がまだありません",
     diaryCreated: name => `作成しました: ${name}`,
     diaryListMissing: "日記一覧を読み込めませんでした",
+    loadingView: "読み込み中",
     listRefreshFailed: "一覧を更新できませんでした",
     diaryAutoCreated: name => `今日の日記を自動作成しました: ${name}`
   },
@@ -277,6 +280,7 @@ const text = {
     diaryEmpty: "No diary entries yet",
     diaryCreated: name => `Created: ${name}`,
     diaryListMissing: "Could not load the diary list",
+    loadingView: "Loading",
     listRefreshFailed: "Could not refresh the list",
     diaryAutoCreated: name => `Automatically created today's diary: ${name}`
   }
@@ -436,6 +440,70 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushDraft(true);
 });
 
+const skeletonListMarkup = `<div class="skeleton-list" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => `
+  <div class="skeleton-row">
+    <span class="skeleton-shape skeleton-icon"></span>
+    <span class="skeleton-shape skeleton-label" style="width:${[66, 48, 78, 57, 72, 42, 61, 53][i]}%"></span>
+  </div>`).join("")}</div>`;
+
+const skeletonEditorMarkup = `<section id="editorPane" class="skeleton-editor" aria-busy="true" aria-label="読み込み中">
+  <div class="skeleton-editor-toolbar" aria-hidden="true">
+    <span class="skeleton-shape skeleton-file-name"></span>
+    <span class="skeleton-shape skeleton-button"></span>
+    <span class="skeleton-shape skeleton-button"></span>
+  </div>
+  <div class="skeleton-editor-lines" aria-hidden="true">
+    <span class="skeleton-shape skeleton-heading"></span>
+    <span class="skeleton-shape skeleton-line" style="width:88%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:74%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:92%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:57%"></span>
+    <span class="skeleton-shape skeleton-heading skeleton-section"></span>
+    <span class="skeleton-shape skeleton-line" style="width:82%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:65%"></span>
+  </div>
+</section>`;
+
+function beginListLoad(placeholder = true) {
+  const seq = ++state.listLoadSeq;
+  clearTimeout(state.listSkeletonTimer);
+  state.listSkeletonTimer = null;
+  if (!placeholder) {
+    if (els.list.querySelector(".skeleton-list")) els.list.innerHTML = "";
+    els.list.removeAttribute("aria-busy");
+    return seq;
+  }
+  if (els.list.querySelector(".skeleton-list")) {
+    els.list.setAttribute("aria-busy", "true");
+  } else {
+    state.listSkeletonTimer = setTimeout(() => {
+      if (seq !== state.listLoadSeq) return;
+      els.list.innerHTML = skeletonListMarkup;
+      els.list.setAttribute("aria-busy", "true");
+    }, 140);
+  }
+  return seq;
+}
+function finishListLoad(seq) {
+  if (seq !== state.listLoadSeq) return false;
+  clearTimeout(state.listSkeletonTimer);
+  state.listSkeletonTimer = null;
+  if (els.list.querySelector(".skeleton-list")) els.list.innerHTML = "";
+  els.list.removeAttribute("aria-busy");
+  return true;
+}
+function showEditorSkeleton() {
+  if (mobileQuery.matches) document.body.classList.add("mobile-editor");
+  els.content.innerHTML = skeletonEditorMarkup;
+  els.content.setAttribute("aria-busy", "true");
+}
+function clearEditorSkeleton() {
+  els.content.removeAttribute("aria-busy");
+  if (document.getElementById("editorPane")?.classList.contains("skeleton-editor")) {
+    renderEmptyEditorPane();
+  }
+}
+
 async function boot() {
   diag?.record("app.boot.start");
   try {
@@ -458,6 +526,8 @@ async function boot() {
     state.path = [{ id: state.status.vault.vaultRootId, name: state.status.vault.vaultRootName }];
     await renderExplorer();
   } catch (err) {
+    finishListLoad(state.listLoadSeq);
+    clearEditorSkeleton();
     setStatus(err.message);
   }
 }
@@ -535,7 +605,18 @@ function renderAuth(message = "") {
 async function renderVaultPicker(path) {
   showExplorerMode();
   setStatus(t("vaultSelecting", path[path.length - 1].name));
-  const folders = await api(`/api/vault/folders?parent=${encodeURIComponent(path[path.length - 1].id)}`);
+  const loadSeq = beginListLoad();
+  let folders;
+  try {
+    folders = await api(`/api/vault/folders?parent=${encodeURIComponent(path[path.length - 1].id)}`);
+  } catch (err) {
+    if (finishListLoad(loadSeq)) {
+      setStatus(err.message);
+      renderEmptyEditorPane();
+    }
+    return;
+  }
+  if (!finishListLoad(loadSeq)) return;
   const rows = [];
   rows.push(`<button class="row primary" data-action="select">${escapeHTML(t("vaultSelectCurrent"))}</button>`);
   if (path.length > 1) rows.push(`<button class="row" data-action="parent">${escapeHTML(t("parentFolder"))}</button>`);
@@ -569,9 +650,17 @@ async function renderExplorer(message = "") {
   const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
   setStatus(message || t("currentFolder", folderLabel));
   const parent = state.path.length > 1 ? "1" : "0";
-  const entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
-  state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
-  state.diaryNotice = state.path.length === 1 ? await fetchDiaryNotice() : null;
+  const loadSeq = beginListLoad();
+  let entries;
+  try {
+    entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
+    state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
+    state.diaryNotice = state.path.length === 1 ? await fetchDiaryNotice() : null;
+  } catch (err) {
+    if (finishListLoad(loadSeq)) setStatus(err.message);
+    throw err;
+  }
+  if (!finishListLoad(loadSeq)) return;
   const leadingSpacer = state.path.length === 1 ? `<div class="row-spacer" aria-hidden="true"></div>` : "";
   const rows = entries.map((entry, i) => {
     const label = explorerLabel(entry, false);
@@ -613,9 +702,7 @@ async function renderExplorer(message = "") {
         if (entry.kind === "new-md") {
           renderEditor({ name: "untitled.md", content: "", snapshot: null, parentId: current.id, isNew: true });
         } else if (entry.kind === "md") {
-          setStatus(t("loadingFile", entry.file.name));
-          const file = await api(`/api/file?id=${encodeURIComponent(entry.file.id)}&parent=${encodeURIComponent(current.id)}`);
-          renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId: current.id, isNew: false });
+          await loadFileIntoEditor(entry.file, current.id);
         }
       });
     });
@@ -672,6 +759,7 @@ async function fetchDiaryNotice() {
 }
 
 function renderEditor(doc) {
+  els.content.removeAttribute("aria-busy");
   diag?.record("editor.open", { state: doc.snapshot ? "existing" : "new" });
   destroyCodeEditor();
   state.editor = normalizeEditorDoc(doc);
@@ -725,6 +813,7 @@ async function renderDiaryView(message = "", options = {}) {
   if (!options.silent) setStatus(message || t("diaryViewTitle"));
   const mySeq = ++state.diaryFetchSeq;
   const mutationVersion = state.diaryMutationVersion;
+  const loadSeq = beginListLoad(!state.diaryEntriesCache && !options.silent);
   if (state.diaryEntriesCache && !options.silent) {
     renderDiaryRows(state.diaryEntriesCache);
   }
@@ -734,14 +823,18 @@ async function renderDiaryView(message = "", options = {}) {
       { silentRequest: !!options.silent });
   } catch (err) {
     if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView) return;
+    if (!finishListLoad(loadSeq)) return;
     if (!state.diaryEntriesCache) {
-      setStatus(err.message || t("diaryListMissing"));
+      const errorMessage = err.message || t("diaryListMissing");
       renderDiaryRows([]);
+      const notice = els.list.querySelector(".diaryempty");
+      if (notice) notice.textContent = errorMessage;
+      setStatus(errorMessage);
     }
     return;
   }
   if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView ||
-      mutationVersion !== state.diaryMutationVersion) return;
+      mutationVersion !== state.diaryMutationVersion || !finishListLoad(loadSeq)) return;
   const visibleEntries = mergeDiaryServerEntries(entries);
   if (options.silent && sameDiaryEntries(state.diaryEntriesCache, visibleEntries)) return;
   state.diaryEntriesCache = visibleEntries;
@@ -812,6 +905,7 @@ setInterval(() => {
 }, 12000);
 
 function renderDiaryRows(entries) {
+  finishListLoad(state.listLoadSeq);
   const preserveEditor = !!state.editor;
   const backRow = `<button class="row" data-action="back">${escapeHTML(t("diaryBackToExplorer"))}</button>`;
   const createRow = `<button class="row row-new-md" data-action="create-today">＋ ${escapeHTML(t("diaryCreateToday"))}</button>`;
@@ -855,11 +949,24 @@ function renderDiaryRows(entries) {
   });
 }
 
-async function openDiaryFile(fileMeta, parentId, returnView = renderDiaryView) {
+async function loadFileIntoEditor(fileMeta, parentId) {
   setStatus(t("loadingFile", fileMeta.name));
+  showEditorSkeleton();
+  try {
+    const file = await api(`/api/file?id=${encodeURIComponent(fileMeta.id)}&parent=${encodeURIComponent(parentId)}`);
+    els.content.removeAttribute("aria-busy");
+    renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId, isNew: false });
+  } catch (err) {
+    clearEditorSkeleton();
+    showExplorerMode();
+    setStatus(err.message);
+    throw err;
+  }
+}
+
+async function openDiaryFile(fileMeta, parentId, returnView = renderDiaryView) {
   state.returnView = returnView;
-  const file = await api(`/api/file?id=${encodeURIComponent(fileMeta.id)}&parent=${encodeURIComponent(parentId)}`);
-  renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId, isNew: false });
+  await loadFileIntoEditor(fileMeta, parentId);
 }
 
 function showDiarySettingsDialog() {
@@ -1059,12 +1166,15 @@ async function renderDiaryFolderPicker(dialog, path) {
 }
 
 function showSetupMode() {
+  beginListLoad(false);
+  els.content.removeAttribute("aria-busy");
   document.body.classList.remove("mobile-editor");
   document.body.classList.add("setup-mode");
   els.list.innerHTML = "";
 }
 
 function renderEmptyEditorPane() {
+  els.content.removeAttribute("aria-busy");
   destroyCodeEditor();
   els.content.innerHTML = `<section id="editorPane" class="empty"></section>`;
 }

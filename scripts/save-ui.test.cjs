@@ -100,6 +100,7 @@ test("an older diary network response cannot overwrite an optimistic create", as
   const state = { editor: null, diaryEntriesCache: oldList, diaryFetchSeq: 0, diaryMutationVersion: 0 };
   const context = {
     state, api: () => pending.promise, showExplorerMode() {},
+    beginListLoad: () => 1, finishListLoad: () => true,
     setStatus() {}, t: x => x, renderDiaryRows() {}
   };
   vm.createContext(context);

@@ -46,10 +46,22 @@
         </div>
       </header>
       <section id="status" class="status"></section>
-      <section id="listPane" class="list"></section>
+      <section id="listPane" class="list" aria-busy="true"><div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:66%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:48%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:78%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:57%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:72%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:42%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:61%"></span></div><div class="skeleton-row"><span class="skeleton-shape skeleton-icon"></span><span class="skeleton-shape skeleton-label" style="width:53%"></span></div></div></section>
     </aside>
     <div id="sidebarResize" class="sidebarresize" role="separator" aria-orientation="vertical" aria-label="左カラムの幅を調整" tabindex="0"></div>
-    <section id="content" class="contentpane"></section>
+    <section id="content" class="contentpane" aria-busy="true"><section id="editorPane" class="skeleton-editor" aria-busy="true" aria-label="読み込み中">
+  <div class="skeleton-editor-toolbar" aria-hidden="true"><span class="skeleton-shape skeleton-file-name"></span><span class="skeleton-shape skeleton-button"></span><span class="skeleton-shape skeleton-button"></span></div>
+  <div class="skeleton-editor-lines" aria-hidden="true">
+    <span class="skeleton-shape skeleton-heading"></span>
+    <span class="skeleton-shape skeleton-line" style="width:88%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:74%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:92%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:57%"></span>
+    <span class="skeleton-shape skeleton-heading skeleton-section"></span>
+    <span class="skeleton-shape skeleton-line" style="width:82%"></span>
+    <span class="skeleton-shape skeleton-line" style="width:65%"></span>
+  </div>
+</section></section>
   </main>
   <script src="/codemirror.bundle.js?v=font-stack-1"></script>
   <script src="/scrollbars.js?v=overlay-1"></script>

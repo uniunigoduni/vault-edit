@@ -1468,3 +1468,51 @@ body.font-dragging {
 @media (prefers-reduced-motion: reduce) {
   .editorbar #saveBtn[aria-busy="true"]::before { animation: none; }
 }
+
+/* Skeletons match the list and editor geometry while asynchronous data loads. */
+.skeleton-list, .skeleton-editor { animation: skeleton-breathe 1.6s ease-in-out infinite; }
+.skeleton-row {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.skeleton-shape {
+  display: block;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--panel-2) 72%, var(--line));
+  border-radius: 5px;
+}
+.skeleton-icon { width: 18px; height: 18px; border-radius: 4px; }
+.skeleton-label { max-width: calc(100% - 40px); height: 13px; }
+.skeleton-editor {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--surface);
+}
+.skeleton-editor-toolbar {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.skeleton-file-name { width: min(34vw, 320px); height: 34px; }
+.skeleton-button { width: 64px; height: 34px; }
+.skeleton-editor-lines { padding: 22px 16px; overflow: hidden; }
+.skeleton-line, .skeleton-heading { height: 13px; margin-bottom: 17px; }
+.skeleton-heading { height: 22px; width: 38%; margin-bottom: 26px; }
+.skeleton-section { width: 28%; margin-top: 38px; }
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-list, .skeleton-editor { animation: none; }
+}
