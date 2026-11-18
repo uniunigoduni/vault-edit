@@ -32,7 +32,7 @@ const // Full recursive Drive scans are expensive; local saves update the cache
 // directly and the background scan is reserved for external changes.
 diaryListMinRefreshInterval = 60 * time.Second
 
-const Version = "0.8.5"
+const Version = "0.8.6"
 
 type App struct {
 	Paths  config.Paths
