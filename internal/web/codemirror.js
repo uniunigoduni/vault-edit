@@ -56,29 +56,42 @@ const markdownHighlight = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.quote, color: "var(--muted)" }
 ]));
 
+const staticExtensions = [
+  drawSelection(),
+  dropCursor(),
+  EditorView.lineWrapping,
+  markdown(),
+  markdownHighlight,
+  editorTheme,
+  keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap])
+];
+
 export function createEditor({ parent, doc, onChange, placeholderText }) {
   const editable = new Compartment();
+  let currentEditable = true;
+  let currentPlaceholder = placeholderText || "";
+  let suppressChange = false;
+
+  const buildState = (text) => EditorState.create({
+    doc: String(text ?? ""),
+    extensions: [
+      history(),
+      ...staticExtensions,
+      editable.of(EditorView.editable.of(currentEditable)),
+      placeholder(currentPlaceholder),
+      EditorView.updateListener.of(update => {
+        if (!suppressChange && update.docChanged && typeof onChange === "function") {
+          onChange();
+        }
+      })
+    ]
+  });
+
   const view = new EditorView({
     parent,
-    state: EditorState.create({
-      doc,
-      extensions: [
-        history(),
-        drawSelection(),
-        dropCursor(),
-        EditorView.lineWrapping,
-        editable.of(EditorView.editable.of(true)),
-        placeholder(placeholderText || ""),
-        markdown(),
-        markdownHighlight,
-        editorTheme,
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
-        EditorView.updateListener.of(update => {
-          if (update.docChanged && typeof onChange === "function") onChange();
-        })
-      ]
-    })
+    state: buildState(doc)
   });
+
   return {
     focus() {
       view.focus();
@@ -87,7 +100,22 @@ export function createEditor({ parent, doc, onChange, placeholderText }) {
       return view.state.doc.toString();
     },
     setEditable(enabled) {
-      view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!!enabled)) });
+      currentEditable = !!enabled;
+      view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(currentEditable)) });
+    },
+    setDoc(nextDoc, options = {}) {
+      if (Object.prototype.hasOwnProperty.call(options, "placeholderText")) {
+        currentPlaceholder = options.placeholderText || "";
+      }
+      if (typeof options.editable === "boolean") {
+        currentEditable = options.editable;
+      }
+      suppressChange = true;
+      try {
+        view.setState(buildState(nextDoc));
+      } finally {
+        suppressChange = false;
+      }
     },
     destroy() {
       view.destroy();

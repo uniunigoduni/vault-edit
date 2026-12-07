@@ -33,7 +33,12 @@ func (a *apiServer) saveOnce(ctx context.Context, req saveRequest, execute func(
 	if !safeDiagnosticToken.MatchString(req.ClientMutationID) {
 		return empty, true, nil
 	}
-	payload, _ := json.Marshal(req)
+	payload, _ := json.Marshal(struct {
+		ParentID string
+		Name     string
+		Content  string
+		Snapshot any
+	}{req.ParentID, req.Name, req.Content, req.Snapshot})
 	digest := sha256.Sum256(payload)
 	now := time.Now()
 	a.saveMu.Lock()
