@@ -73,7 +73,7 @@ func Start(app *runtime.App) (*Server, error) {
 	mux.Handle("/", pwaStaticHeaders(http.FileServer(http.FS(assets))))
 
 	server := &http.Server{
-		Handler:           traceHTTP(mux),
+		Handler:           traceHTTP(compressHTTP(mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	wrapped := &Server{server: server, listener: listener}
@@ -177,6 +177,20 @@ type saveRequest struct {
 	Name             string             `json:"name"`
 	Content          string             `json:"content"`
 	Snapshot         *core.FileSnapshot `json:"snapshot"`
+	DraftID          string             `json:"draftId,omitempty"`
+	RefreshView      string             `json:"refreshView,omitempty"`
+	RefreshFolderID  string             `json:"refreshFolderId,omitempty"`
+	RefreshParent    bool               `json:"refreshParent,omitempty"`
+}
+
+type saveResponse struct {
+	drive.SaveResult
+	DraftDeleted    bool                  `json:"draftDeleted,omitempty"`
+	ExplorerEntries []core.ExplorerEntry  `json:"explorerEntries,omitempty"`
+	Drafts          []draft.Draft         `json:"drafts,omitempty"`
+	DiaryNotice     *diaryNoticeResponse  `json:"diaryNotice,omitempty"`
+	DiaryEntries    []diary.Entry         `json:"diaryEntries,omitempty"`
+	RefreshError    string                `json:"refreshError,omitempty"`
 }
 
 type draftSaveRequest struct {
@@ -545,7 +559,16 @@ func (a *apiServer) list(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
-	files, err := client.ListChildren(r.Context(), folderID)
+	var files []core.FileMeta
+	if cfg, cfgErr := a.app.Config(); cfgErr == nil && cfg.VaultRootID != "" {
+		if idx, idxErr := a.app.VaultIndex(r.Context(), cfg.VaultRootID); idxErr == nil && idx != nil {
+			files, err = idx.ListChildren(r.Context(), folderID)
+		} else {
+			files, err = client.ListChildren(r.Context(), folderID)
+		}
+	} else {
+		files, err = client.ListChildren(r.Context(), folderID)
+	}
 	if err != nil {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
@@ -609,6 +632,11 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
+	cfg, _ := a.app.Config()
+	var idx *drive.VaultIndex
+	if cfg.VaultRootID != "" {
+		idx, _ = a.app.VaultIndex(r.Context(), cfg.VaultRootID)
+	}
 	result, conflict, err := a.saveOnce(r.Context(), req, func() (drive.SaveResult, error) {
 		transferStarted := time.Now()
 		slog.Info("drive.file.save.transfer.start", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "content_bytes", len(req.Content), "acquire_ms", time.Since(acquireStarted).Milliseconds())
@@ -617,6 +645,7 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 			Name:     req.Name,
 			Content:  req.Content,
 			Snapshot: req.Snapshot,
+			Index:    idx,
 		})
 		if saveErr != nil {
 			slog.Warn("drive.file.save.transfer.failed", "request_id", cleanDiagnosticToken(r.Header.Get("X-Vault-Request-ID")), "duration_ms", time.Since(transferStarted).Milliseconds())
@@ -633,8 +662,59 @@ func (a *apiServer) save(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
-	a.app.UpsertDiaryListCache(result.File, req.ParentID, false)
-	writeJSON(w, result)
+	resp := saveResponse{SaveResult: result}
+	if strings.TrimSpace(req.DraftID) != "" {
+		if delErr := a.app.Drafts.Delete(strings.TrimSpace(req.DraftID)); delErr == nil {
+			resp.DraftDeleted = true
+		}
+	}
+	switch req.RefreshView {
+	case "explorer":
+		folderID := req.RefreshFolderID
+		if folderID == "" {
+			folderID = cfg.VaultRootID
+		}
+		var files []core.FileMeta
+		var listErr error
+		if idx != nil {
+			files, listErr = idx.ChildrenSnapshot(folderID)
+		} else {
+			files, listErr = client.ListChildren(r.Context(), folderID)
+		}
+		if listErr != nil {
+			resp.RefreshError = listErr.Error()
+		} else {
+			resp.ExplorerEntries = core.BuildExplorerEntries(files, req.RefreshParent)
+			if !req.RefreshParent {
+				if drafts, dErr := a.app.Drafts.List(); dErr == nil {
+					resp.Drafts = drafts
+				}
+				if noticeFile, noticeParent, ok := a.app.DiaryNotice(); ok {
+					resp.DiaryNotice = &diaryNoticeResponse{File: &noticeFile, ParentID: noticeParent}
+				} else {
+					resp.DiaryNotice = &diaryNoticeResponse{}
+				}
+			}
+		}
+	case "diary":
+		if settings, sErr := a.app.DiarySettings(); sErr != nil {
+			resp.RefreshError = sErr.Error()
+		} else {
+			var entries []diary.Entry
+			var dErr error
+			if idx != nil {
+				entries, dErr = diary.ListDiaryEntriesSnapshot(idx, settings)
+			} else {
+				entries, dErr = diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
+			}
+			if dErr != nil {
+				resp.RefreshError = dErr.Error()
+			} else {
+				resp.DiaryEntries = entries
+			}
+		}
+	}
+	writeJSON(w, resp)
 }
 
 func (a *apiServer) drafts(w http.ResponseWriter, r *http.Request) {
@@ -764,6 +844,11 @@ func (a *apiServer) folder(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
+	if cfg, cfgErr := a.app.Config(); cfgErr == nil && cfg.VaultRootID != "" {
+		if idx, idxErr := a.app.VaultIndex(r.Context(), cfg.VaultRootID); idxErr == nil && idx != nil {
+			idx.RecordUpsert(result.Folder, req.ParentID)
+		}
+	}
 	writeJSON(w, result)
 }
 
@@ -791,19 +876,16 @@ func (a *apiServer) diaryList(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusUnauthorized, err)
 		return
 	}
-	if r.URL.Query().Get("refresh") != "1" {
-		if cached, ok := a.app.DiaryListCache(); ok {
-			a.app.RefreshDiaryListCacheAsync(client, cfg.VaultRootID, settings)
-			writeJSON(w, cached)
-			return
-		}
+	var entries []diary.Entry
+	if idx, idxErr := a.app.VaultIndex(r.Context(), cfg.VaultRootID); idxErr == nil && idx != nil {
+		entries, err = diary.ListDiaryEntriesWithIndex(r.Context(), idx, settings)
+	} else {
+		entries, err = diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
 	}
-	entries, err := diary.ListDiaryEntries(r.Context(), client, cfg.VaultRootID, settings)
 	if err != nil {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
-	a.app.SetDiaryListCache(entries)
 	writeJSON(w, entries)
 }
 
@@ -836,7 +918,9 @@ func (a *apiServer) diaryCreateToday(w http.ResponseWriter, r *http.Request) {
 		a.writeAppError(w, http.StatusInternalServerError, err)
 		return
 	}
-	a.app.UpsertDiaryListCache(file, parentID, true)
+	if idx, idxErr := a.app.VaultIndex(r.Context(), cfg.VaultRootID); idxErr == nil && idx != nil {
+		idx.RecordUpsert(file, parentID)
+	}
 	writeJSON(w, diaryCreateResponse{File: file, ParentID: parentID})
 }
 
