@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 
 	gdrive "google.golang.org/api/drive/v3"
 	"google.golang.org/api/googleapi"
@@ -31,6 +32,8 @@ type Client interface {
 type Google struct {
 	service *gdrive.Service
 }
+
+var _ ChangeFeedClient = (*Google)(nil)
 
 func NewGoogle(ctx context.Context, httpClient *http.Client) (*Google, error) {
 	service, err := gdrive.NewService(ctx, option.WithHTTPClient(httpClient))
@@ -65,27 +68,106 @@ func (g *Google) GetMetadata(ctx context.Context, fileID string) (core.FileMeta,
 	return fromGoogleFile(file), nil
 }
 
+// DownloadText fetches file metadata and text content in parallel (1 RTT instead of 2 serial RTTs).
 func (g *Google) DownloadText(ctx context.Context, fileID string) (string, core.FileMeta, error) {
-	meta, err := g.GetMetadata(ctx, fileID)
-	if err != nil {
-		return "", core.FileMeta{}, err
+	fetchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		meta    core.FileMeta
+		metaErr error
+		body    string
+		bodyErr error
+		wg      sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		meta, metaErr = g.GetMetadata(fetchCtx, fileID)
+		if metaErr != nil {
+			cancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := g.service.Files.Get(fileID).
+			SupportsAllDrives(true).
+			Context(fetchCtx).
+			Download()
+		if err != nil {
+			if isGoogleNotFound(err) {
+				bodyErr = ErrNotFound
+			} else {
+				bodyErr = err
+			}
+			cancel()
+			return
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			bodyErr = err
+			cancel()
+			return
+		}
+		body = string(b)
+	}()
+	wg.Wait()
+
+	if metaErr != nil {
+		return "", core.FileMeta{}, metaErr
 	}
-	res, err := g.service.Files.Get(fileID).
+	if bodyErr != nil {
+		return "", core.FileMeta{}, bodyErr
+	}
+	return body, meta, nil
+}
+
+func (g *Google) GetStartPageToken(ctx context.Context) (string, error) {
+	res, err := g.service.Changes.GetStartPageToken().
 		SupportsAllDrives(true).
 		Context(ctx).
-		Download()
+		Do()
 	if err != nil {
-		if isGoogleNotFound(err) {
-			return "", core.FileMeta{}, ErrNotFound
+		return "", err
+	}
+	return res.StartPageToken, nil
+}
+
+func (g *Google) ListChanges(ctx context.Context, pageToken string) (ChangePage, error) {
+	res, err := g.service.Changes.List(pageToken).
+		Spaces("drive").
+		SupportsAllDrives(true).
+		IncludeItemsFromAllDrives(true).
+		IncludeRemoved(true).
+		PageSize(1000).
+		Fields("nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,mimeType,modifiedTime,md5Checksum,size,trashed,parents))").
+		Context(ctx).
+		Do()
+	if err != nil {
+		if isGoogleInvalidPageToken(err) {
+			return ChangePage{}, fmt.Errorf("%w: %v", ErrInvalidPageToken, err)
 		}
-		return "", core.FileMeta{}, err
+		return ChangePage{}, err
 	}
-	defer res.Body.Close()
-	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		return "", core.FileMeta{}, err
+	events := make([]ChangeEvent, 0, len(res.Changes))
+	for _, ch := range res.Changes {
+		ev := ChangeEvent{
+			FileID:  ch.FileId,
+			Removed: ch.Removed,
+		}
+		if ch.File != nil {
+			meta := fromGoogleFile(ch.File)
+			ev.File = &meta
+			ev.Parents = ch.File.Parents
+		}
+		events = append(events, ev)
 	}
-	return string(b), meta, nil
+	return ChangePage{
+		Changes:           events,
+		NextPageToken:     res.NextPageToken,
+		NewStartPageToken: res.NewStartPageToken,
+	}, nil
 }
 
 func (g *Google) CreateFolder(ctx context.Context, parentID, name string) (core.FileMeta, error) {
@@ -202,6 +284,23 @@ func isGoogleNotFound(err error) bool {
 	var apiErr *googleapi.Error
 	if errors.As(err, &apiErr) {
 		return apiErr.Code == http.StatusNotFound || apiErr.Code == http.StatusGone
+	}
+	return false
+}
+
+func isGoogleInvalidPageToken(err error) bool {
+	var apiErr *googleapi.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	if apiErr.Code == http.StatusGone {
+		return true
+	}
+	if apiErr.Code == http.StatusBadRequest {
+		msg := strings.ToLower(apiErr.Message)
+		if strings.Contains(msg, "pagetoken") || strings.Contains(msg, "page token") {
+			return true
+		}
 	}
 	return false
 }

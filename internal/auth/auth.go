@@ -66,6 +66,18 @@ func (m *Manager) OAuthClientExists() bool {
 	return m.paths.OAuthClientExists()
 }
 
+var sharedDriveHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	},
+}
+
 func (m *Manager) HTTPClient(ctx context.Context) (*http.Client, error) {
 	cfg, err := m.oauthConfig("")
 	if err != nil {
@@ -75,6 +87,7 @@ func (m *Manager) HTTPClient(ctx context.Context) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, sharedDriveHTTPClient)
 	return cfg.Client(ctx, token), nil
 }
 

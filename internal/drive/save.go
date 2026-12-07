@@ -3,6 +3,7 @@ package drive
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"vaultedit/internal/core"
 )
@@ -12,6 +13,7 @@ type SaveRequest struct {
 	Name     string
 	Content  string
 	Snapshot *core.FileSnapshot
+	Index    *VaultIndex
 }
 
 type SaveResult struct {
@@ -24,7 +26,15 @@ type SaveResult struct {
 func SaveMarkdown(ctx context.Context, client Client, req SaveRequest) (SaveResult, error) {
 	name := core.NormalizeMarkdownName(req.Name)
 	if req.Snapshot == nil {
-		siblings, err := client.ListChildren(ctx, req.ParentID)
+		var (
+			siblings []core.FileMeta
+			err      error
+		)
+		if req.Index != nil {
+			_, _, siblings, err = req.Index.CheckSaveState(ctx, "", req.ParentID)
+		} else {
+			siblings, err = client.ListChildren(ctx, req.ParentID)
+		}
 		if err != nil {
 			return SaveResult{}, err
 		}
@@ -33,6 +43,9 @@ func SaveMarkdown(ctx context.Context, client Client, req SaveRequest) (SaveResu
 		file, err := client.CreateText(ctx, req.ParentID, unique, req.Content)
 		if err != nil {
 			return SaveResult{}, err
+		}
+		if req.Index != nil {
+			req.Index.RecordUpsert(file, req.ParentID)
 		}
 		return SaveResult{File: file, Name: unique, Conflict: unique != name, Created: true}, nil
 	}
@@ -45,11 +58,39 @@ func SaveMarkdown(ctx context.Context, client Client, req SaveRequest) (SaveResu
 		name = req.Snapshot.Name
 	}
 
-	remote, remoteErr := client.GetMetadata(ctx, req.Snapshot.ID)
-	siblings, err := client.ListChildren(ctx, parentID)
-	if err != nil {
-		return SaveResult{}, err
+	var (
+		remote    core.FileMeta
+		remoteErr error
+		siblings  []core.FileMeta
+		listErr   error
+	)
+	if req.Index != nil {
+		var found bool
+		remote, found, siblings, listErr = req.Index.CheckSaveState(ctx, req.Snapshot.ID, parentID)
+		if listErr != nil {
+			return SaveResult{}, listErr
+		}
+		if !found {
+			remoteErr = ErrNotFound
+		}
+	} else {
+		// Fallback when no ChangeFeed index is attached: fetch metadata and siblings in parallel.
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			remote, remoteErr = client.GetMetadata(ctx, req.Snapshot.ID)
+		}()
+		go func() {
+			defer wg.Done()
+			siblings, listErr = client.ListChildren(ctx, parentID)
+		}()
+		wg.Wait()
+		if listErr != nil {
+			return SaveResult{}, listErr
+		}
 	}
+
 	conflict := false
 	if remoteErr != nil {
 		if !errors.Is(remoteErr, ErrNotFound) {
@@ -73,6 +114,9 @@ func SaveMarkdown(ctx context.Context, client Client, req SaveRequest) (SaveResu
 			}
 			conflict = true
 		} else {
+			if req.Index != nil {
+				req.Index.RecordUpsert(file, parentID)
+			}
 			return SaveResult{File: file, Name: name}, nil
 		}
 	}
@@ -83,6 +127,9 @@ func SaveMarkdown(ctx context.Context, client Client, req SaveRequest) (SaveResu
 	file, err := client.CreateText(ctx, parentID, unique, req.Content)
 	if err != nil {
 		return SaveResult{}, err
+	}
+	if req.Index != nil {
+		req.Index.RecordUpsert(file, parentID)
 	}
 	return SaveResult{File: file, Name: unique, Conflict: true, Created: true}, nil
 }

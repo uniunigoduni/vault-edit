@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"vaultedit/internal/core"
@@ -234,40 +235,131 @@ func ListDiaryEntries(ctx context.Context, client drive.Client, vaultRootID stri
 		}
 		return nil, err
 	}
-	entries := make([]Entry, 0)
-	if err := collectDiaryFiles(ctx, client, rootFolder.ID, &entries); err != nil {
+	entries, err := collectDiaryFilesParallel(ctx, client, rootFolder.ID)
+	if err != nil {
 		return nil, err
 	}
+	return finalizeDiaryEntries(entries), nil
+}
+
+// ListDiaryEntriesWithIndex synchronously syncs VaultIndex (1 changes.list round-trip)
+// and builds the diary list from the synced index without recursive Drive API calls.
+func ListDiaryEntriesWithIndex(ctx context.Context, idx *drive.VaultIndex, settings Settings) ([]Entry, error) {
+	settings = ValidSettings(settings)
+	if err := idx.Sync(ctx); err != nil {
+		return nil, err
+	}
+	return ListDiaryEntriesSnapshot(idx, settings)
+}
+
+// ListDiaryEntriesSnapshot builds the diary list from an already-synced VaultIndex
+// (used immediately after a synced write to return fresh diary entries in 0 extra RTTs).
+func ListDiaryEntriesSnapshot(idx *drive.VaultIndex, settings Settings) ([]Entry, error) {
+	settings = ValidSettings(settings)
+	folderID := idx.VaultRootID()
+	if !isVaultRoot(settings.RootFolder) {
+		rootFolder, err := idx.ResolvePathSnapshot(settings.RootFolder)
+		if err != nil {
+			if err == drive.ErrNotFound {
+				return []Entry{}, nil
+			}
+			return nil, err
+		}
+		folderID = rootFolder.ID
+	}
+	raw, err := idx.CollectMarkdownSnapshot(folderID)
+	if err != nil {
+		if err == drive.ErrNotFound {
+			return []Entry{}, nil
+		}
+		return nil, err
+	}
+	entries := make([]Entry, 0, len(raw))
+	for _, item := range raw {
+		match := dateNamePattern.FindStringSubmatch(item.File.Name)
+		if match == nil {
+			continue
+		}
+		entries = append(entries, Entry{File: item.File, ParentID: item.ParentID, Date: match[1]})
+	}
+	return finalizeDiaryEntries(entries), nil
+}
+
+func finalizeDiaryEntries(entries []Entry) []Entry {
 	sort.SliceStable(entries, func(i, j int) bool {
 		return entries[i].File.Name > entries[j].File.Name
 	})
 	for i := range entries {
-		isLastOfDay := i == len(entries)-1 || entries[i].Date != entries[i+1].Date
-		entries[i].DayBoundary = isLastOfDay
+		entries[i].DayBoundary = i == len(entries)-1 || entries[i].Date != entries[i+1].Date
 	}
-	return entries, nil
+	return entries
 }
 
-func collectDiaryFiles(ctx context.Context, client drive.Client, folderID string, entries *[]Entry) error {
-	children, err := client.ListChildren(ctx, folderID)
-	if err != nil {
-		return err
-	}
-	for _, child := range children {
-		if child.IsFolder() {
-			if err := collectDiaryFiles(ctx, client, child.ID, entries); err != nil {
-				return err
+func collectDiaryFilesParallel(ctx context.Context, client drive.Client, rootFolderID string) ([]Entry, error) {
+	scanCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	sem := make(chan struct{}, 8)
+	var (
+		mu       sync.Mutex
+		entries  = make([]Entry, 0)
+		firstErr error
+		errOnce  sync.Once
+		wg       sync.WaitGroup
+	)
+
+	var walk func(folderID string)
+	walk = func(folderID string) {
+		defer wg.Done()
+		select {
+		case sem <- struct{}{}:
+		case <-scanCtx.Done():
+			return
+		}
+		children, err := client.ListChildren(scanCtx, folderID)
+		<-sem
+		if err != nil {
+			errOnce.Do(func() {
+				firstErr = err
+				cancel()
+			})
+			return
+		}
+		var localEntries []Entry
+		var subFolders []string
+		for _, child := range children {
+			if child.IsFolder() {
+				subFolders = append(subFolders, child.ID)
+				continue
 			}
-			continue
+			if !child.IsMarkdown() {
+				continue
+			}
+			match := dateNamePattern.FindStringSubmatch(child.Name)
+			if match == nil {
+				continue
+			}
+			localEntries = append(localEntries, Entry{File: child, ParentID: folderID, Date: match[1]})
 		}
-		if !child.IsMarkdown() {
-			continue
+		if len(localEntries) > 0 {
+			mu.Lock()
+			entries = append(entries, localEntries...)
+			mu.Unlock()
 		}
-		match := dateNamePattern.FindStringSubmatch(child.Name)
-		if match == nil {
-			continue
+		for _, subID := range subFolders {
+			wg.Add(1)
+			go walk(subID)
 		}
-		*entries = append(*entries, Entry{File: child, ParentID: folderID, Date: match[1]})
 	}
-	return nil
+
+	wg.Add(1)
+	go walk(rootFolderID)
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
