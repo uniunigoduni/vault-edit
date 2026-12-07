@@ -17,7 +17,7 @@ import (
 	"vaultedit/internal/auth"
 	"vaultedit/internal/config"
 	"vaultedit/internal/core"
-	"vaultedit/internal/diary"
+	"vaultedit/internal/draft"
 	"vaultedit/internal/drive"
 	"vaultedit/internal/runtime"
 )
@@ -368,13 +368,12 @@ func TestDiaryListRequiresVaultRoot(t *testing.T) {
 	}
 }
 
-func TestDiaryListRefreshBypassesCache(t *testing.T) {
+func TestDiaryListAlwaysSyncsDriveWithoutLocalCache(t *testing.T) {
 	app := runtime.New(testWebPaths(t, "http://example.test/token"))
 	app.SetDriveForTest(newWebFakeDrive())
 	if err := app.SaveVaultRoot("root", "Test Vault"); err != nil {
 		t.Fatalf("SaveVaultRoot returned error: %v", err)
 	}
-	app.SetDiaryListCache([]diary.Entry{{File: core.FileMeta{ID: "stale", Name: "stale.md"}}})
 
 	login := &loginManager{sessions: map[string]time.Time{}}
 	token, err := login.createSession()
@@ -384,15 +383,15 @@ func TestDiaryListRefreshBypassesCache(t *testing.T) {
 	mux := http.NewServeMux()
 	(&apiServer{app: app, login: login}).mount(mux)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/diary/list?refresh=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/diary/list", nil)
 	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "stale.md") {
-		t.Fatalf("forced refresh returned cached entries: body=%s", rec.Body.String())
+	if strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("expected empty fresh list, got body=%s", rec.Body.String())
 	}
 }
 
@@ -970,4 +969,50 @@ func (f *webFakeDrive) add(parentID string, meta core.FileMeta, content string) 
 	f.files[meta.ID] = meta
 	f.content[meta.ID] = content
 	f.children[parentID] = append(f.children[parentID], meta)
+}
+
+func TestSaveSingleRoundTripDeletesDraftAndReturnsExplorerEntries(t *testing.T) {
+	app := runtime.New(testWebPaths(t, "http://example.test/token"))
+	fake := newWebFakeDrive()
+	f1 := core.FileMeta{ID: "f1", Name: "note.md", MimeType: "text/markdown", ModifiedTime: "t1"}
+	fake.files["f1"] = f1
+	fake.children["root"] = []core.FileMeta{f1}
+	app.SetDriveForTest(fake)
+	if err := app.SaveVaultRoot("root", "Test Vault"); err != nil {
+		t.Fatalf("SaveVaultRoot: %v", err)
+	}
+	if err := app.Drafts.Save(draft.SaveRequest{ID: "file:f1", ParentID: "root", Name: "note.md", Content: "new"}); err != nil {
+		t.Fatalf("Drafts.Save: %v", err)
+	}
+
+	login := &loginManager{sessions: map[string]time.Time{}}
+	token, err := login.createSession()
+	if err != nil {
+		t.Fatalf("createSession: %v", err)
+	}
+	mux := http.NewServeMux()
+	(&apiServer{app: app, login: login}).mount(mux)
+
+	body := `{"parentId":"root","name":"note.md","content":"new","snapshot":{"id":"f1","parentId":"root","name":"note.md","modifiedTime":"t1"},"draftId":"file:f1","refreshView":"explorer","refreshFolderId":"root","refreshParent":false}`
+	req := httptest.NewRequest(http.MethodPost, "/api/save", strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp saveResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !resp.DraftDeleted {
+		t.Fatalf("expected DraftDeleted=true, got %#v", resp)
+	}
+	if len(resp.ExplorerEntries) == 0 {
+		t.Fatalf("expected ExplorerEntries to be populated, got %#v", resp)
+	}
+	drafts, err := app.Drafts.List()
+	if err != nil || len(drafts) != 0 {
+		t.Fatalf("expected draft deleted, err=%v drafts=%v", err, drafts)
+	}
 }
