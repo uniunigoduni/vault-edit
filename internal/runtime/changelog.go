@@ -8,6 +8,17 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.7",
+		Date:    "2026-12-08",
+		Changes: []string{
+			"Google Drive の changes.list を同期ゲートとした WAL-Synced Vault 索引を導入し、API エラーを隠さずに一覧・日記・競合確認を 1 往復へ高速化しました。",
+			"Instant Diary のローカルキャッシュ層とバックグラウンド更新を廃止し、常に Drive の最新状態とエラーを正直に反映するようにしました。",
+			"/api/save にドラフト削除と最新一覧返却を統合し、保存時の通信往復を大幅に削減しました。",
+			"ファイル切替時に CodeMirror インスタンスとエディタ DOM を再利用し、画面切替を軽量化しました。",
+			"ファイル本文取得（メタデータ＋本文）の並列化、Drive 用 HTTP/2 接続プール調整、Web 配信の gzip 圧縮を追加しました。",
+		},
+	},
+	{
 		Version: "0.8.6",
 		Date:    "2026-11-18",
 		Changes: []string{

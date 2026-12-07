@@ -69,47 +69,147 @@ test("a failed save releases the lock and shows the error", async () => {
   assert.equal(errorMessage, "Drive unavailable");
 });
 
-test("created diary appears in cached list immediately and is sorted", () => {
-  const rows = [];
-  const state = {
-    diaryEntriesCache: [{ file: { id: "old", name: "2026-11-17.md" }, parentId: "month", date: "2026-11-17", dayBoundary: true }],
-    diaryMutationVersion: 0, diaryOptimisticEntries: new Map()
-  };
-  const context = { state, renderDiaryView() {}, renderDiaryRows: entries => rows.push(entries) };
-  state.returnView = context.renderDiaryView;
-  vm.createContext(context);
-  vm.runInContext(segment("function sameDiaryEntries(", "// Other tabs"), context);
-  context.applySavedDiaryFile({ id: "new", name: "2026-11-18.md" }, "month");
-  assert.equal(rows.length, 1);
-  assert.equal(state.diaryEntriesCache[0].file.id, "new");
-  assert.equal(state.diaryEntriesCache.length, 2);
-  assert.equal(state.diaryMutationVersion, 1);
-  // The Drive listing may remain stale for several seconds. Keep the new entry.
-  const afterStaleScan = context.mergeDiaryServerEntries([
-    { file: { id: "old", name: "2026-11-17.md" }, parentId: "month", date: "2026-11-17" }
-  ]);
-  assert.equal(afterStaleScan[0].file.id, "new");
-  context.applySavedDiaryFile({ id: "new", name: "2026-11-18 (1).md" }, "month");
-  assert.equal(state.diaryEntriesCache.length, 2);
-  assert.equal(state.diaryEntriesCache[0].file.name, "2026-11-18 (1).md");
-});
-
-test("an older diary network response cannot overwrite an optimistic create", async () => {
-  const pending = deferred();
-  const oldList = [{ file: { id: "old", name: "2026-11-17.md" }, parentId: "month", date: "2026-11-17" }];
-  const state = { editor: null, diaryEntriesCache: oldList, diaryFetchSeq: 0, diaryMutationVersion: 0 };
+test("renderDiaryView never hides API errors behind stale cache", async () => {
+  let shouldFail = false;
+  const rendered = [];
+  const statuses = [];
+  const noticeEl = { textContent: "" };
+  const state = { editor: null, diaryEntriesCache: null, diaryFetchSeq: 0, returnView: null };
   const context = {
-    state, api: () => pending.promise, showExplorerMode() {},
-    beginListLoad: () => 1, finishListLoad: () => true,
-    setStatus() {}, t: x => x, renderDiaryRows() {}
+    state,
+    els: { list: { querySelector: sel => sel === ".diaryempty" ? noticeEl : null } },
+    api: async () => {
+      if (shouldFail) throw new Error("503 Drive API error");
+      return [{ file: { id: "d1", name: "2026-12-07.md" }, parentId: "m1", date: "2026-12-07" }];
+    },
+    showExplorerMode() {},
+    beginListLoad: () => 1,
+    finishListLoad: () => true,
+    setStatus: msg => statuses.push(msg),
+    t: key => key,
+    renderDiaryRows: entries => rendered.push(entries)
   };
   vm.createContext(context);
   vm.runInContext(segment("async function renderDiaryView(", "function sameDiaryEntries("), context);
-  const request = context.renderDiaryView();
-  const newer = [{ file: { id: "new", name: "2026-11-18.md" }, parentId: "month", date: "2026-11-18" }];
-  state.diaryEntriesCache = newer;
-  state.diaryMutationVersion++;
-  pending.resolve(oldList);
-  await request;
-  assert.equal(state.diaryEntriesCache, newer);
+
+  await context.renderDiaryView();
+  assert.equal(rendered.length, 1);
+  assert.equal(rendered[0].length, 1);
+
+  shouldFail = true;
+  await context.renderDiaryView();
+  assert.equal(state.diaryEntriesCache, null);
+  assert.equal(rendered.length, 2);
+  assert.equal(rendered[1].length, 0);
+  assert.equal(noticeEl.textContent, "503 Drive API error");
+  assert.equal(statuses[statuses.length - 1], "503 Drive API error");
+});
+
+test("renderEditor reuses existing CodeMirror instance via setDoc across file switches", () => {
+  let mountCount = 0;
+  const setDocCalls = [];
+  const pane = { className: "", innerHTML: "" };
+  const fileName = { value: "", disabled: false, addEventListener() {} };
+  const textHost = {};
+  const saveBtn = { addEventListener() {} };
+  const discardBtn = { addEventListener() {} };
+  const nodes = { editorPane: pane, fileName, text: textHost, saveBtn, discardBtn };
+  const state = { editor: null, codeEditor: null, savePromise: null, returnView: null };
+  const context = {
+    state,
+    els: { content: { removeAttribute() {} } },
+    diag: { record() {} },
+    mobileQuery: { matches: false },
+    document: {
+      body: { classList: { add() {} } },
+      getElementById: id => nodes[id] || null
+    },
+    normalizeEditorDoc: doc => ({ ...doc }),
+    renderEmptyEditorPane() {},
+    destroyCodeEditor() { state.codeEditor = null; },
+    mountCodeEditor(content) {
+      mountCount++;
+      state.codeEditor = {
+        setDoc(nextDoc, opts) { setDocCalls.push({ nextDoc, opts }); }
+      };
+    },
+    updateEditorStatus() {},
+    updateEditorMetrics() {},
+    escapeAttr: s => s,
+    escapeHTML: s => s,
+    t: key => key,
+    scheduleDraftSave() {},
+    saveEditor: async () => {},
+    confirmUnsavedExit: async () => {},
+    renderExplorer: async () => {}
+  };
+  vm.createContext(context);
+  vm.runInContext(segment("function renderEditor(", "function showExplorerMode("), context);
+
+  context.renderEditor({ name: "a.md", content: "# A", snapshot: { id: "1" } });
+  context.renderEditor({ name: "b.md", content: "# B", snapshot: { id: "2" } });
+  context.renderEditor({ name: "c.md", content: "# C", snapshot: { id: "3" } });
+
+  assert.equal(mountCount, 1);
+  assert.equal(setDocCalls.length, 2);
+  assert.equal(setDocCalls[1].nextDoc, "# C");
+  assert.equal(fileName.value, "c.md");
+});
+
+test("performSaveEditor completes in 1 HTTP round-trip when server returns bundled refresh payload", async () => {
+  const apiCalls = [];
+  const renderedExplorer = [];
+  const statuses = [];
+  const fileName = { value: "note.md" };
+  const state = {
+    draftTimer: null,
+    draftPromise: null,
+    returnView: null,
+    path: [{ id: "root", name: "Vault" }],
+    drafts: [],
+    diaryNotice: null,
+    editor: {
+      name: "note.md",
+      parentId: "root",
+      draftId: "file:f1",
+      mutationId: "mut-1",
+      snapshot: { id: "f1", parentId: "root", name: "note.md", modifiedTime: "t1" }
+    }
+  };
+  const context = {
+    state,
+    diag: { id: () => "op-1", record() {}, revision: 1, activeDrafts: 0 },
+    clearTimeout() {},
+    document: { getElementById: id => id === "fileName" ? fileName : null },
+    getEditorContent: () => "updated",
+    setStatus: msg => statuses.push(msg),
+    t: (k, a) => a ? `${k}:${a}` : k,
+    displayMarkdownName: n => n,
+    saveStatus: () => "saved",
+    newDraftID: () => "mut-2",
+    renderExplorer: async () => { throw new Error("should not call renderExplorer separately"); },
+    renderDiaryView: async () => { throw new Error("should not call renderDiaryView separately"); },
+    renderExplorerEntries: (entries) => renderedExplorer.push(entries),
+    renderDiaryRows() {},
+    oauthReauthRequiredCode: "oauth_reauth_required",
+    api: async (url, opts) => {
+      apiCalls.push({ url, opts });
+      return {
+        file: { id: "f1", name: "note.md", modifiedTime: "t2", md5Checksum: "abc" },
+        name: "note.md",
+        draftDeleted: true,
+        explorerEntries: [{ kind: "md", name: "note.md", file: { id: "f1" } }],
+        drafts: [],
+        diaryNotice: {}
+      };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(segment("async function performSaveEditor(", "function updateEditorStatus("), context);
+
+  await context.performSaveEditor();
+  assert.equal(apiCalls.length, 1);
+  assert.equal(apiCalls[0].url, "/api/save");
+  assert.equal(renderedExplorer.length, 1);
+  assert.equal(statuses[statuses.length - 1], "saved");
 });

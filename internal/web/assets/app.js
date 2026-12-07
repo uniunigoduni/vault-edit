@@ -685,17 +685,33 @@ async function renderExplorer(message = "") {
   const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
   setStatus(message || t("currentFolder", folderLabel));
   const parent = state.path.length > 1 ? "1" : "0";
+  const isRoot = state.path.length === 1;
   const loadSeq = beginListLoad();
   let entries;
   try {
-    entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
-    state.drafts = state.path.length === 1 ? await api("/api/drafts") : [];
-    state.diaryNotice = state.path.length === 1 ? await fetchDiaryNotice() : null;
+    if (isRoot) {
+      const [listRes, draftsRes, noticeRes] = await Promise.all([
+        api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`),
+        api("/api/drafts"),
+        fetchDiaryNotice()
+      ]);
+      entries = listRes;
+      state.drafts = draftsRes;
+      state.diaryNotice = noticeRes;
+    } else {
+      entries = await api(`/api/list?folder=${encodeURIComponent(current.id)}&parent=${parent}`);
+      state.drafts = [];
+      state.diaryNotice = null;
+    }
   } catch (err) {
     if (finishListLoad(loadSeq)) setStatus(err.message);
     throw err;
   }
   if (!finishListLoad(loadSeq)) return;
+  renderExplorerEntries(entries, current, preserveEditor);
+}
+
+function renderExplorerEntries(entries, current = state.path[state.path.length - 1], preserveEditor = !!state.editor) {
   const leadingSpacer = state.path.length === 1 ? `<div class="row-spacer" aria-hidden="true"></div>` : "";
   const rows = entries.map((entry, i) => {
     const label = explorerLabel(entry, false);
@@ -796,7 +812,6 @@ async function fetchDiaryNotice() {
 function renderEditor(doc) {
   els.content.removeAttribute("aria-busy");
   diag?.record("editor.open", { state: doc.snapshot ? "existing" : "new" });
-  destroyCodeEditor();
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
   let pane = document.getElementById("editorPane");
@@ -804,32 +819,49 @@ function renderEditor(doc) {
     renderEmptyEditorPane();
     pane = document.getElementById("editorPane");
   }
-  pane.className = "editor";
-  pane.innerHTML = `<div class="editorbar">
-    <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
-    <button class="primary" id="saveBtn" type="button">${escapeHTML(t("save"))}</button>
-    <button id="discardBtn" type="button">${escapeHTML(t("back"))}</button>
-  </div>
-  <div class="editorbody">
-    <div id="text" class="code-editor"></div>
-  </div>`;
-  const fileName = document.getElementById("fileName");
-  fileName.addEventListener("input", () => {
-    updateEditorStatus();
-    scheduleDraftSave();
-  });
-  fileName.addEventListener("keydown", event => {
-    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
-    event.preventDefault();
-    state.codeEditor?.focus();
-  });
-  mountCodeEditor(state.editor.content);
+  const canReuse = pane.className === "editor" &&
+    document.getElementById("fileName") &&
+    document.getElementById("text") &&
+    state.codeEditor &&
+    typeof state.codeEditor.setDoc === "function";
+
+  if (canReuse) {
+    const fileName = document.getElementById("fileName");
+    fileName.value = state.editor.name;
+    fileName.disabled = !!state.savePromise;
+    state.codeEditor.setDoc(state.editor.content, {
+      placeholderText: t("editorPlaceholder"),
+      editable: !state.savePromise
+    });
+  } else {
+    destroyCodeEditor();
+    pane.className = "editor";
+    pane.innerHTML = `<div class="editorbar">
+      <input id="fileName" value="${escapeAttr(state.editor.name)}" aria-label="file name">
+      <button class="primary" id="saveBtn" type="button">${escapeHTML(t("save"))}</button>
+      <button id="discardBtn" type="button">${escapeHTML(t("back"))}</button>
+    </div>
+    <div class="editorbody">
+      <div id="text" class="code-editor"></div>
+    </div>`;
+    const fileName = document.getElementById("fileName");
+    fileName.addEventListener("input", () => {
+      updateEditorStatus();
+      scheduleDraftSave();
+    });
+    fileName.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      state.codeEditor?.focus();
+    });
+    mountCodeEditor(state.editor.content);
+    document.getElementById("saveBtn").addEventListener("click", () => { saveEditor().catch(err => setStatus(err.message)); });
+    document.getElementById("discardBtn").addEventListener("click", async () => {
+      await confirmUnsavedExit(state.returnView || renderExplorer);
+    });
+  }
   updateEditorStatus();
   updateEditorMetrics();
-  document.getElementById("saveBtn").addEventListener("click", () => { saveEditor().catch(err => setStatus(err.message)); });
-  document.getElementById("discardBtn").addEventListener("click", async () => {
-    await confirmUnsavedExit(state.returnView || renderExplorer);
-  });
 }
 
 function showExplorerMode() {
@@ -847,11 +879,7 @@ async function renderDiaryView(message = "", options = {}) {
   state.returnView = renderDiaryView;
   if (!options.silent) setStatus(message || t("diaryViewTitle"));
   const mySeq = ++state.diaryFetchSeq;
-  const mutationVersion = state.diaryMutationVersion;
-  const loadSeq = beginListLoad(!state.diaryEntriesCache && !options.silent);
-  if (state.diaryEntriesCache && !options.silent) {
-    renderDiaryRows(state.diaryEntriesCache);
-  }
+  const loadSeq = beginListLoad(!options.silent);
   let entries;
   try {
     entries = await api(options.refresh ? "/api/diary/list?refresh=1" : "/api/diary/list",
@@ -859,21 +887,17 @@ async function renderDiaryView(message = "", options = {}) {
   } catch (err) {
     if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView) return;
     if (!finishListLoad(loadSeq)) return;
-    if (!state.diaryEntriesCache) {
-      const errorMessage = err.message || t("diaryListMissing");
-      renderDiaryRows([]);
-      const notice = els.list.querySelector(".diaryempty");
-      if (notice) notice.textContent = errorMessage;
-      setStatus(errorMessage);
-    }
+    state.diaryEntriesCache = null;
+    const errorMessage = err.message || t("diaryListMissing");
+    renderDiaryRows([]);
+    const notice = els.list.querySelector(".diaryempty");
+    if (notice) notice.textContent = errorMessage;
+    setStatus(errorMessage);
     return;
   }
-  if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView ||
-      mutationVersion !== state.diaryMutationVersion || !finishListLoad(loadSeq)) return;
-  const visibleEntries = mergeDiaryServerEntries(entries);
-  if (options.silent && sameDiaryEntries(state.diaryEntriesCache, visibleEntries)) return;
-  state.diaryEntriesCache = visibleEntries;
-  renderDiaryRows(visibleEntries);
+  if (mySeq !== state.diaryFetchSeq || state.returnView !== renderDiaryView || !finishListLoad(loadSeq)) return;
+  state.diaryEntriesCache = entries;
+  renderDiaryRows(entries);
 }
 
 function sameDiaryEntries(a, b) {
@@ -1449,6 +1473,10 @@ async function performSaveEditor(options = {}) {
   const content = getEditorContent();
   const wasNew = !editor.snapshot;
   setStatus(t("savingFile", displayMarkdownName(name)));
+  const returnView = state.returnView || renderExplorer;
+  const currentFolder = Array.isArray(state.path) && state.path.length ? state.path[state.path.length - 1] : null;
+  const wantRefresh = options.refresh !== false;
+  const refreshView = !wantRefresh ? "" : (returnView === renderDiaryView ? "diary" : "explorer");
   const result = await api("/api/save", {
     diagOperationId: saveOperationId,
     method: "POST",
@@ -1457,11 +1485,14 @@ async function performSaveEditor(options = {}) {
       name,
       content,
       snapshot: editor.snapshot,
-      clientMutationId: editor.mutationId
+      clientMutationId: editor.mutationId,
+      draftId: editor.draftId || "",
+      refreshView,
+      refreshFolderId: refreshView === "explorer" && currentFolder ? currentFolder.id : "",
+      refreshParent: refreshView === "explorer" && Array.isArray(state.path) && state.path.length > 1
     })
   });
   const message = saveStatus(result, wasNew);
-  const returnView = state.returnView || renderExplorer;
   const savedName = result.name || result.file.name;
   document.getElementById("fileName").value = savedName;
   // Finalize the returned file ID before unrelated draft/list network calls.
@@ -1482,27 +1513,35 @@ async function performSaveEditor(options = {}) {
     isNew: false,
     mutationId: newDraftID()
   };
-  try {
-    await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
-  } catch (err) {
-    diag?.record("draft.cleanup.error", { operationId: saveOperationId, errorName: err?.name || "Error" });
+  if (!result.draftDeleted && editor.draftId) {
+    try {
+      await api(`/api/draft?id=${encodeURIComponent(editor.draftId)}`, { method: "DELETE" });
+    } catch (err) {
+      diag?.record("draft.cleanup.error", { operationId: saveOperationId, errorName: err?.name || "Error" });
+    }
   }
-  if (returnView === renderDiaryView) {
-    applySavedDiaryFile(result.file, editor.parentId);
+  if (!wantRefresh) {
     setStatus(message);
-    // Do not hold the save operation open for a recursive Drive listing.
-    if (options.refresh !== false) void renderDiaryView(message);
-  } else if (options.refresh !== false) {
+  } else if (result.refreshError) {
+    diag?.record("list.refresh.error", { errorName: "RefreshError" });
+    setStatus(message + " (" + t("listRefreshFailed") + ": " + result.refreshError + ")");
+  } else if (refreshView === "diary" && Array.isArray(result.diaryEntries)) {
+    state.diaryEntriesCache = result.diaryEntries;
+    renderDiaryRows(result.diaryEntries);
+    setStatus(message);
+  } else if (refreshView === "explorer" && Array.isArray(result.explorerEntries)) {
+    if (Array.isArray(result.drafts)) state.drafts = result.drafts;
+    if (result.diaryNotice) state.diaryNotice = result.diaryNotice.file ? result.diaryNotice : null;
+    renderExplorerEntries(result.explorerEntries, currentFolder, true);
+    setStatus(message);
+  } else {
     try {
       await returnView(message);
     } catch (err) {
-      // The Drive save already completed. Report only the list failure.
       diag?.record("list.refresh.error", { errorName: err?.name || "Error" });
       if (err.code === oauthReauthRequiredCode) throw err;
       setStatus(message + " (" + t("listRefreshFailed") + ")");
     }
-  } else {
-    setStatus(message);
   }
   diag?.record("editor.save.finish", { operationId: saveOperationId, revision: diag?.revision || 0 });
   return { result, message, wasNew };
