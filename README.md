@@ -15,6 +15,19 @@ It reloads the current Google Drive folder whenever you navigate, so you can bro
 - All generated files live beside the executable in `vault-edit_data/`.
 - Only `.md` files are editable. Non-Markdown files are listed but ignored when selected.
 
+## Test Mode
+
+```powershell
+.\dist\vault-edit.exe --test
+```
+
+Starting vault-edit with the `--test` flag runs it in a self-contained test/verification mode:
+
+- All data is stored under `vault-edit_data_test/` next to the executable, completely separate from the normal `vault-edit_data/`. A normal launch (no flag) never reads or writes this folder.
+- A dummy vault folder is seeded on first run with a few sample Markdown files and one non-Markdown file, and is read/written through a local-filesystem implementation of the same Drive API interface the real Google Drive client uses, so newly added features keep working in test mode without extra mocking.
+- Google OAuth is skipped entirely: dummy `oauth_client.json`/`token.json` files are written so the app boots straight into the Explorer, and no network calls to Google are ever made.
+- The dummy folder persists between test-mode runs so you can verify that edits survive a restart. To start over, delete `vault-edit_data_test/`.
+
 ## Synchronization Model
 
 Synchronization is vault-edit's defining feature. It grew out of not wanting to rely on the usual third-party Google Drive sync tools.
@@ -71,24 +84,11 @@ go build -o dist/vault-edit ./cmd/vaultedit
 .\dist\vault-edit.exe
 ```
 
-There are no command-line options, except `--test` (see [Test Mode](#test-mode) below). Any other argument exits the program.
+There are no command-line options, except `--test` (see [Test Mode](#test-mode)). Any other argument exits the program.
 
 When the app starts, the CLI header shows the Web UI URL and the path to the Web UI password file.
 
 When started without a TTY, such as from systemd, vault-edit skips the CLI/TUI and runs the Web UI only. In that mode it stays running until the service is stopped, and prints the Web UI URL and password-file path to stdout, which can be checked with tools such as `journalctl -u vault-edit`.
-
-## Test Mode
-
-```powershell
-.\dist\vault-edit.exe --test
-```
-
-Starting vault-edit with the `--test` flag runs it in a self-contained test/verification mode:
-
-- All data is stored under `vault-edit_data_test/` next to the executable, completely separate from the normal `vault-edit_data/`. A normal launch (no flag) never reads or writes this folder.
-- A dummy vault folder is seeded on first run with a few sample Markdown files and one non-Markdown file, and is read/written through a local-filesystem implementation of the same Drive API interface the real Google Drive client uses, so newly added features keep working in test mode without extra mocking.
-- Google OAuth is skipped entirely: dummy `oauth_client.json`/`token.json` files are written so the app boots straight into the Explorer, and no network calls to Google are ever made.
-- The dummy folder persists between test-mode runs so you can verify that edits survive a restart. To start over, delete `vault-edit_data_test/`.
 
 ## First-Time Setup
 
