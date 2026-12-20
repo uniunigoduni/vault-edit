@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -268,9 +269,24 @@ func (a *apiServer) mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/system/cpu-temp", a.requireLogin(a.cpuTemp))
 }
 
+func isRaspberryPi() bool {
+	if goruntime.GOOS != "linux" {
+		return false
+	}
+	model, err := os.ReadFile("/proc/device-tree/model")
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(model)), "raspberry pi")
+}
+
 func (a *apiServer) cpuTemp(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w)
+		return
+	}
+	if !isRaspberryPi() {
+		writeJSON(w, map[string]any{"available": false})
 		return
 	}
 	data, err := os.ReadFile("/sys/class/thermal/thermal_zone0/temp")

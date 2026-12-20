@@ -18,7 +18,7 @@ const (
 	retainDays   = 7
 )
 
-// NewLogger mirrors structured events to journald (stderr) and a bounded,
+// NewLogger mirrors structured events to stderr (captured by journald under systemd) and a bounded,
 // owner-only JSONL file. Logging must not prevent vault-edit from starting.
 func NewLogger(dataDir string) (*slog.Logger, error) {
 	dir := filepath.Join(dataDir, "diagnostics")

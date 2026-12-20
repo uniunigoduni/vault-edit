@@ -2260,6 +2260,7 @@ async function fetchCpuTemp() {
     const data = await response.json();
     if (!response.ok || !data.available || typeof data.celsius !== "number") {
       el.classList.add("hidden");
+      stopCpuTempPolling();
       return;
     }
     el.textContent = t("cpuTemp", data.celsius);

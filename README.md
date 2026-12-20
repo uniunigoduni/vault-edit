@@ -231,7 +231,7 @@ Statistics such as total character counts and streak days are not implemented, s
 The settings menu (⚙) provides **診断ログを保存** (browser JSON) and **サーバーログを保存** (authenticated server ZIP). The two logs share session, operation, and request IDs so stalled edit/draft/API flows can be traced across the network.
 
 - The browser records edit events, draft saves, API round trips, navigation, connectivity, event-loop delays, and a heartbeat every 15 seconds while visible. Failed uploads are retained locally and retried.
-- The Go server records API timings, draft store lock/write steps and file-save stages as structured JSONL in `vault-edit_data/diagnostics/`, with rotation and seven-day retention. The same structured events are also written to journald.
+- The Go server records API timings, draft store lock/write steps and file-save stages as structured JSONL in `vault-edit_data/diagnostics/`, with rotation and seven-day retention. The same structured events are also written to stderr (captured by journald when running under systemd).
 - Diagnostics intentionally exclude note contents, file names, cookies, OAuth tokens and request bodies.
 - Instrumentation does not change draft save ordering, retries, or timeout behavior.
 

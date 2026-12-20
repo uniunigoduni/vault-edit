@@ -48,12 +48,12 @@ func main() {
 
 	if logger, logErr := diagnostics.NewLogger(paths.DataDir); logErr == nil {
 		slog.SetDefault(logger)
-		// Keep legacy log.Printf (which may include external error text) in
-		// journald only. The downloadable JSONL contains metadata-only slog events.
+		// Keep legacy log.Printf (which may include external error text) on
+		// stderr only. The downloadable JSONL contains metadata-only slog events.
 		log.SetOutput(os.Stderr)
 		slog.Info("server.started", "component", "diagnostics", "version", runtime.Version, "mode", map[bool]string{true: "test", false: "normal"}[testMode])
 	} else {
-		fmt.Fprintf(os.Stderr, "診断ログファイルを作れません（journald は継続利用可能）: %v\n", logErr)
+		fmt.Fprintf(os.Stderr, "診断ログファイルを作れません（標準エラー出力への記録は継続します）: %v\n", logErr)
 	}
 	app := runtime.New(paths)
 	if testMode {
