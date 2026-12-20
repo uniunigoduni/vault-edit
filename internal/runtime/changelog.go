@@ -8,6 +8,13 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.9",
+		Date:    "2026-12-21",
+		Changes: []string{
+			"テスト動作確認モード（--test）のダミー Vault（全 100 本）の内容を刷新し、ささやかなイースターエッグを仕込みました。",
+		},
+	},
+	{
 		Version: "0.8.8",
 		Date:    "2026-12-21",
 		Changes: []string{
