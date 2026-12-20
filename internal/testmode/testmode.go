@@ -6,12 +6,14 @@
 package testmode
 
 import (
+	_ "embed"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"time"
 
 	"vaultedit/internal/config"
+	"vaultedit/internal/diary"
 	"vaultedit/internal/drive"
 )
 
@@ -20,6 +22,14 @@ const (
 	dummyVaultRootID = "root"
 	dummyVaultName   = "テスト用ダミーVault"
 )
+
+//go:embed seed_vault.json
+var seedVaultJSON []byte
+
+type seedFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
 
 // Setup ensures the dummy storage folder and dummy auth/config files exist under paths.DataDir,
 // then returns a drive.Client backed by that dummy folder. paths must already point at a
@@ -44,34 +54,32 @@ func Setup(paths config.Paths) (*drive.Local, error) {
 	if err := ensureVaultRootConfig(paths); err != nil {
 		return nil, err
 	}
+	if err := ensureDefaultWebSettings(paths); err != nil {
+		return nil, err
+	}
 
 	return drive.NewLocal(vaultDir), nil
 }
 
 func seedVault(vaultDir string) error {
-	dirs := []string{
-		vaultDir,
-		filepath.Join(vaultDir, "メモ"),
-		filepath.Join(vaultDir, "プロジェクト"),
+	var files []seedFile
+	if err := json.Unmarshal(seedVaultJSON, &files); err != nil {
+		return err
 	}
-	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(vaultDir, 0o700); err != nil {
+		return err
+	}
+	for _, file := range files {
+		target := filepath.Join(vaultDir, filepath.FromSlash(file.Path))
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, []byte(file.Content), 0o600); err != nil {
 			return err
 		}
 	}
-	files := map[string]string{
-		filepath.Join(vaultDir, "ようこそ.md"): "# ようこそ\n\nこれはテスト動作確認モード用のダミーVaultです。\n" +
-			"実行ファイル横の vault-edit_data_test フォルダの中にあり、Google Driveへは一切アクセスしません。\n" +
-			"自由に編集・保存してWeb UI/CLIの動作を確認できます。\n",
-		filepath.Join(vaultDir, "メモ", "買い物リスト.md"): "# 買い物リスト\n\n- 卵\n- 牛乳\n- コーヒー\n",
-		filepath.Join(vaultDir, "参考資料.txt"):         "これは Markdown 以外のファイル表示の確認用です。\n",
-	}
-	for path, content := range files {
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
+	refPath := filepath.Join(vaultDir, "参考資料.txt")
+	return os.WriteFile(refPath, []byte("これは Markdown 以外のファイル表示の確認用です。\n"), 0o600)
 }
 
 func ensureDummyOAuthClient(paths config.Paths) error {
@@ -108,5 +116,22 @@ func ensureVaultRootConfig(paths config.Paths) error {
 	if cfg.VaultRootID != "" {
 		return nil
 	}
-	return paths.SaveConfig(config.AppConfig{VaultRootID: dummyVaultRootID, VaultRootName: dummyVaultName})
+	return paths.SaveConfig(config.AppConfig{
+		VaultRootID:   dummyVaultRootID,
+		VaultRootName: dummyVaultName,
+	})
+}
+
+func ensureDefaultWebSettings(paths config.Paths) error {
+	if _, err := os.Stat(paths.WebSettingsFile); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return paths.SaveWebSettings(config.WebSettings{
+		Diary: diary.Settings{
+			Enabled:    true,
+			RootFolder: diary.DefaultRootFolder,
+		},
+	})
 }

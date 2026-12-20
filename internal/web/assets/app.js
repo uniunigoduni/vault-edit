@@ -25,7 +25,13 @@ const state = {
   diaryFetchSeq: 0,
   fontDialogOrder: null,
   fontDrag: null,
-  fontSaving: false
+  fontSaving: false,
+  navSeq: 0,
+  navStack: [],
+  currentNav: null,
+  fileLoadSeq: 0,
+  listScrollPositions: new Map(),
+  restoringScrollKey: null
 };
 const diag = window.VaultEditDiagnostics;
 document.getElementById("diagnosticExportBtn")?.addEventListener("click", () => diag?.exportEvents());
@@ -356,7 +362,31 @@ els.theme.addEventListener("click", () => {
 });
 
 els.diary.addEventListener("click", () => {
+  saveListScrollPosition();
+  if (state.returnView === renderDiaryView && !state.editor) {
+    renderDiaryView();
+    return;
+  }
+  state.listScrollPositions.set("diary", 0);
+  if (state.editor) {
+    replaceNavState("editor", {
+      returnView: "diary",
+      file: state.editor.snapshot,
+      parentId: state.editor.parentId
+    });
+  } else {
+    pushNavState("diary");
+  }
   renderDiaryView();
+});
+
+els.list.addEventListener("scroll", () => {
+  if (!isListVisible() || state.restoringScrollKey || els.list.getAttribute("aria-busy") === "true") return;
+  saveListScrollPosition();
+}, { passive: true });
+
+window.addEventListener("popstate", event => {
+  handlePopState(event);
 });
 
 els.font.addEventListener("click", () => {
@@ -530,12 +560,229 @@ async function boot() {
     if (!state.status.authenticated) return renderAuth();
     if (!state.status.vault.vaultRootId) return renderVaultPicker([{ id: "root", name: isEnglish() ? "My Drive" : "マイドライブ" }]);
     state.path = [{ id: state.status.vault.vaultRootId, name: state.status.vault.vaultRootName }];
+    state.navStack = [];
+    state.currentNav = null;
+    state.listScrollPositions.clear();
+    replaceNavState("explorer");
     await renderExplorer();
   } catch (err) {
     finishListLoad(state.listLoadSeq);
     clearEditorSkeleton();
     setStatus(err.message);
   }
+}
+
+
+function cloneNavPath(path = state.path) {
+  return Array.isArray(path) ? path.map(item => ({ id: item.id, name: item.name })) : [];
+}
+
+function sameNavPath(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((item, i) => item && b[i] && item.id === b[i].id);
+}
+
+function currentListScrollKey() {
+  if (state.returnView === renderDiaryView) return "diary";
+  const current = Array.isArray(state.path) && state.path.length ? state.path[state.path.length - 1] : null;
+  return current ? `explorer:${current.id}` : null;
+}
+
+function isListVisible() {
+  if (!els.list) return false;
+  const classes = document.body?.classList;
+  if (classes && (classes.contains("mobile-editor") || classes.contains("setup-mode"))) return false;
+  return true;
+}
+
+function saveListScrollPosition(key = currentListScrollKey()) {
+  if (!key || !isListVisible()) return;
+  if (!state.listScrollPositions) state.listScrollPositions = new Map();
+  state.listScrollPositions.set(key, els.list.scrollTop || 0);
+}
+
+function restoreListScrollPosition(key = currentListScrollKey()) {
+  if (!key || !els.list || !isListVisible()) return;
+  const saved = state.listScrollPositions?.get(key);
+  if (typeof saved !== "number") return;
+  state.restoringScrollKey = key;
+  els.list.scrollTop = saved;
+  const finish = () => {
+    if (state.restoringScrollKey === key && currentListScrollKey() === key && isListVisible() && els.list) {
+      els.list.scrollTop = saved;
+    }
+    if (state.restoringScrollKey === key) state.restoringScrollKey = null;
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(finish);
+  } else {
+    state.restoringScrollKey = null;
+  }
+}
+
+function makeNavState(kind, extra = {}) {
+  state.navSeq = (state.navSeq || 0) + 1;
+  return {
+    vaultEditNav: true,
+    navId: state.navSeq,
+    kind,
+    path: cloneNavPath(extra.path || state.path),
+    returnView: extra.returnView || (state.returnView === renderDiaryView ? "diary" : "explorer"),
+    file: extra.file ? { id: extra.file.id, name: extra.file.name } : null,
+    parentId: extra.parentId || null
+  };
+}
+
+function replaceNavState(kind, extra = {}) {
+  const entry = makeNavState(kind, extra);
+  state.currentNav = entry;
+  if (!Array.isArray(state.navStack) || state.navStack.length === 0) {
+    state.navStack = [entry];
+  } else {
+    state.navStack[state.navStack.length - 1] = entry;
+  }
+  if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+    try { window.history.replaceState(entry, ""); } catch {}
+  }
+  return entry;
+}
+
+function pushNavState(kind, extra = {}) {
+  const entry = makeNavState(kind, extra);
+  if (!Array.isArray(state.navStack)) state.navStack = [];
+  state.navStack.push(entry);
+  state.currentNav = entry;
+  if (typeof window !== "undefined" && window.history && typeof window.history.pushState === "function") {
+    try { window.history.pushState(entry, ""); } catch {}
+  }
+  return entry;
+}
+
+function ensureEditorNavState(doc) {
+  const extra = {
+    returnView: state.returnView === renderDiaryView ? "diary" : "explorer",
+    file: doc?.snapshot || null,
+    parentId: doc?.parentId || null
+  };
+  if (state.currentNav?.kind === "editor") {
+    return replaceNavState("editor", extra);
+  }
+  return pushNavState("editor", extra);
+}
+
+function popNavToTarget(target) {
+  if (!Array.isArray(state.navStack)) state.navStack = [];
+  if (target && typeof target.navId === "number") {
+    const idx = state.navStack.findIndex(item => item.navId === target.navId);
+    if (idx >= 0) {
+      state.navStack = state.navStack.slice(0, idx + 1);
+      state.currentNav = state.navStack[idx];
+      return;
+    }
+  }
+  if (state.navStack.length > 1) {
+    state.navStack.pop();
+    state.currentNav = state.navStack[state.navStack.length - 1];
+  } else if (target) {
+    state.navStack = [target];
+    state.currentNav = target;
+  }
+}
+
+function syncHistoryBackToPrevious(expectedKind = null, expectedPath = null) {
+  if (!Array.isArray(state.navStack) || state.navStack.length <= 1) return false;
+  const prev = state.navStack[state.navStack.length - 2];
+  if (expectedKind && prev.kind !== expectedKind) return false;
+  if (expectedPath && !sameNavPath(prev.path, expectedPath)) return false;
+  state.navStack.pop();
+  state.currentNav = prev;
+  if (typeof window !== "undefined" && window.history && typeof window.history.back === "function") {
+    try { window.history.back(); } catch {}
+  }
+  return true;
+}
+
+function fallbackBackTarget() {
+  if (Array.isArray(state.navStack) && state.navStack.length > 1) {
+    return state.navStack[state.navStack.length - 2];
+  }
+  return {
+    vaultEditNav: true,
+    kind: state.returnView === renderDiaryView ? "diary" : "explorer",
+    path: cloneNavPath(state.path)
+  };
+}
+
+async function applyNavTarget(target) {
+  state.fileLoadSeq = (state.fileLoadSeq || 0) + 1;
+  if (target.kind === "diary") {
+    if (Array.isArray(target.path) && target.path.length) state.path = cloneNavPath(target.path);
+    await renderDiaryView();
+    return;
+  }
+  if (target.kind === "explorer") {
+    if (Array.isArray(target.path) && target.path.length) state.path = cloneNavPath(target.path);
+    await renderExplorer();
+    return;
+  }
+  if (target.kind === "editor") {
+    if (target.file && target.parentId) {
+      if (Array.isArray(target.path) && target.path.length) state.path = cloneNavPath(target.path);
+      state.returnView = target.returnView === "diary" ? renderDiaryView : null;
+      await loadFileIntoEditor(target.file, target.parentId, { skipHistory: true });
+      return;
+    }
+    if (!syncHistoryBackToPrevious()) {
+      await renderExplorer();
+    }
+  }
+}
+
+async function exitEditorBack() {
+  const targetView = state.returnView || renderExplorer;
+  const targetKind = targetView === renderDiaryView ? "diary" : "explorer";
+  await confirmUnsavedExit(async () => {
+    if (state.currentNav?.kind === "editor") {
+      if (!syncHistoryBackToPrevious(targetKind)) {
+        replaceNavState(targetKind);
+      }
+    }
+    await targetView();
+  }, { skipDiaryRefresh: targetView === renderDiaryView });
+}
+
+async function handlePopState(event) {
+  const incoming = event?.state;
+  if (incoming && incoming.vaultEditNav && state.currentNav && incoming.navId === state.currentNav.navId) {
+    return;
+  }
+  if (state.editor) {
+    const target = incoming && incoming.vaultEditNav ? incoming : fallbackBackTarget();
+    if (state.unsavedExit) {
+      if (state.currentNav && typeof window !== "undefined" && window.history && typeof window.history.pushState === "function") {
+        try { window.history.pushState(state.currentNav, ""); } catch {}
+      }
+      return;
+    }
+    const needsWarningOrWait = hasUnsavedEditorChanges() || !!state.savePromise;
+    if (needsWarningOrWait) {
+      if (state.currentNav && typeof window !== "undefined" && window.history && typeof window.history.pushState === "function") {
+        try { window.history.pushState(state.currentNav, ""); } catch {}
+      }
+    }
+    await confirmUnsavedExit(async () => {
+      popNavToTarget(target);
+      if (needsWarningOrWait && typeof window !== "undefined" && window.history && typeof window.history.back === "function") {
+        try { window.history.back(); } catch {}
+      }
+      await applyNavTarget(target);
+    }, { skipDiaryRefresh: target.kind === "diary" });
+    return;
+  }
+  if (!incoming || !incoming.vaultEditNav) return;
+  saveListScrollPosition();
+  popNavToTarget(incoming);
+  await applyNavTarget(incoming);
 }
 
 function renderLogin() {
@@ -679,8 +926,8 @@ async function renderVaultPicker(path) {
 
 async function renderExplorer(message = "") {
   const preserveEditor = !!state.editor;
-  if (!preserveEditor) showExplorerMode();
   state.returnView = null;
+  if (!preserveEditor) showExplorerMode();
   const current = state.path[state.path.length - 1];
   const folderLabel = state.path.length === 1 ? `${current.name}${t("rootSuffix")}` : current.name;
   setStatus(message || t("currentFolder", folderLabel));
@@ -724,17 +971,26 @@ function renderExplorerEntries(entries, current = state.path[state.path.length -
     </button>`;
   });
   els.list.innerHTML = `${leadingSpacer}${rows.join("")}${renderDiaryNotice()}${renderDraftWarning()}`;
+  if (typeof restoreListScrollPosition === "function" && current) {
+    restoreListScrollPosition(`explorer:${current.id}`);
+  }
   if (!preserveEditor) renderEmptyEditorPane();
   els.list.querySelectorAll(".row").forEach(row => {
     row.addEventListener("click", async () => {
       const entry = entries[Number(row.dataset.index)];
       if (entry.kind === "parent") {
         state.path.pop();
+        if (!state.editor) {
+          if (!syncHistoryBackToPrevious("explorer", state.path)) replaceNavState("explorer");
+        }
         await renderExplorer();
         return;
       }
       if (entry.kind === "folder") {
+        saveListScrollPosition();
         state.path.push({ id: entry.file.id, name: entry.file.name });
+        state.listScrollPositions.set(`explorer:${entry.file.id}`, 0);
+        if (!state.editor) pushNavState("explorer");
         await renderExplorer();
         return;
       }
@@ -809,9 +1065,13 @@ async function fetchDiaryNotice() {
   }
 }
 
-function renderEditor(doc) {
+function renderEditor(doc, options = {}) {
   els.content.removeAttribute("aria-busy");
   diag?.record("editor.open", { state: doc.snapshot ? "existing" : "new" });
+  if (!options.skipHistory) {
+    if (typeof saveListScrollPosition === "function") saveListScrollPosition();
+    if (typeof ensureEditorNavState === "function") ensureEditorNavState(doc);
+  }
   state.editor = normalizeEditorDoc(doc);
   if (mobileQuery.matches) document.body.classList.add("mobile-editor");
   let pane = document.getElementById("editorPane");
@@ -857,7 +1117,11 @@ function renderEditor(doc) {
     mountCodeEditor(state.editor.content);
     document.getElementById("saveBtn").addEventListener("click", () => { saveEditor().catch(err => setStatus(err.message)); });
     document.getElementById("discardBtn").addEventListener("click", async () => {
-      await confirmUnsavedExit(state.returnView || renderExplorer);
+      if (typeof exitEditorBack === "function") {
+        await exitEditorBack();
+      } else {
+        await confirmUnsavedExit(state.returnView || renderExplorer);
+      }
     });
   }
   updateEditorStatus();
@@ -866,6 +1130,7 @@ function renderEditor(doc) {
 
 function showExplorerMode() {
   document.body.classList.remove("mobile-editor", "setup-mode");
+  if (typeof restoreListScrollPosition === "function") restoreListScrollPosition();
 }
 
 function updateDiaryButtonVisibility() {
@@ -875,8 +1140,8 @@ function updateDiaryButtonVisibility() {
 
 async function renderDiaryView(message = "", options = {}) {
   const preserveEditor = !!state.editor;
-  if (!preserveEditor) showExplorerMode();
   state.returnView = renderDiaryView;
+  if (!preserveEditor) showExplorerMode();
   if (!options.silent) setStatus(message || t("diaryViewTitle"));
   const mySeq = ++state.diaryFetchSeq;
   const loadSeq = beginListLoad(!options.silent);
@@ -975,8 +1240,19 @@ function renderDiaryRows(entries) {
     </button>`);
   const emptyNotice = entries.length ? "" : `<p class="diaryempty">${escapeHTML(t("diaryEmpty"))}</p>`;
   els.list.innerHTML = `${backRow}${createRow}${emptyNotice}${rows.join("")}`;
+  if (typeof restoreListScrollPosition === "function") restoreListScrollPosition("diary");
   if (!preserveEditor) renderEmptyEditorPane();
   els.list.querySelector('[data-action="back"]').addEventListener("click", async () => {
+    saveListScrollPosition("diary");
+    if (state.editor) {
+      replaceNavState("editor", {
+        returnView: "explorer",
+        file: state.editor.snapshot,
+        parentId: state.editor.parentId
+      });
+    } else if (state.currentNav?.kind === "diary") {
+      if (!syncHistoryBackToPrevious("explorer", state.path)) replaceNavState("explorer");
+    }
     await renderExplorer();
   });
   const createButton = els.list.querySelector('[data-action="create-today"]');
@@ -1008,15 +1284,27 @@ function renderDiaryRows(entries) {
   });
 }
 
-async function loadFileIntoEditor(fileMeta, parentId) {
+async function loadFileIntoEditor(fileMeta, parentId, options = {}) {
+  const hasState = typeof state !== "undefined";
+  if (typeof saveListScrollPosition === "function") saveListScrollPosition();
+  const pushed = hasState && !options.skipHistory && state.currentNav?.kind !== "editor";
+  if (!options.skipHistory && typeof ensureEditorNavState === "function") {
+    ensureEditorNavState({ snapshot: fileMeta, parentId });
+  }
+  const loadSeq = hasState ? ++state.fileLoadSeq : 0;
   setStatus(t("loadingFile", fileMeta.name));
   showEditorSkeleton();
   try {
     const file = await api(`/api/file?id=${encodeURIComponent(fileMeta.id)}&parent=${encodeURIComponent(parentId)}`);
+    if (hasState && loadSeq !== state.fileLoadSeq) return;
     els.content.removeAttribute("aria-busy");
-    renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId, isNew: false });
+    renderEditor({ name: file.snapshot.name, content: file.content, snapshot: file.snapshot, parentId, isNew: false }, { skipHistory: true });
   } catch (err) {
+    if (hasState && loadSeq !== state.fileLoadSeq) return;
     clearEditorSkeleton();
+    if (pushed && !state.editor && state.currentNav?.kind === "editor" && typeof syncHistoryBackToPrevious === "function") {
+      syncHistoryBackToPrevious();
+    }
     showExplorerMode();
     setStatus(err.message);
     throw err;
@@ -1269,7 +1557,7 @@ function getEditorContent() {
   return state.codeEditor ? state.codeEditor.getValue() : state.editor?.content || "";
 }
 
-async function confirmUnsavedExit(action) {
+async function confirmUnsavedExit(action, options = {}) {
   if (state.savePromise) {
     try { await state.savePromise; } catch (err) { setStatus(err.message); return false; }
   }
@@ -1278,15 +1566,15 @@ async function confirmUnsavedExit(action) {
     return true;
   }
   if (!hasUnsavedEditorChanges()) {
-    await discardCurrentEditor();
+    await discardCurrentEditor(options);
     await action();
     return true;
   }
   if (state.unsavedExit) return false;
-  return showUnsavedExitDialog(action);
+  return showUnsavedExitDialog(action, options);
 }
 
-function showUnsavedExitDialog(action) {
+function showUnsavedExitDialog(action, options = {}) {
   const dialog = ensureUnsavedExitDialog();
   const previousFocus = document.activeElement;
   const saveButton = dialog.querySelector('[data-unsaved-action="save"]');
@@ -1326,7 +1614,7 @@ function showUnsavedExitDialog(action) {
           await saveEditor({ refresh: false });
           clearEditorState();
         } else {
-          await discardCurrentEditor();
+          await discardCurrentEditor(options);
         }
         close();
         try {
@@ -1407,11 +1695,11 @@ function setUnsavedExitBusy(dialog, busy, message) {
   dialog.querySelector("[data-unsaved-status]").textContent = message;
 }
 
-async function discardCurrentEditor() {
+async function discardCurrentEditor(options = {}) {
   diag?.record("editor.discard.start", { pending: diag?.activeDrafts || 0 });
   const editor = state.editor;
   if (!editor) return;
-  const refreshDiary = state.returnView === renderDiaryView;
+  const refreshDiary = !options.skipDiaryRefresh && state.returnView === renderDiaryView;
   clearTimeout(state.draftTimer);
   state.draftTimer = null;
   if (state.draftPromise) await state.draftPromise;

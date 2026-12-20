@@ -8,6 +8,17 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.8",
+		Date:    "2026-12-21",
+		Changes: []string{
+			"ブラウザの「戻る」操作で前の画面（エクスプローラー／サブフォルダ／Instant Diary）へ戻れるようにし、GUI の「戻る」操作とも履歴を同期しました。",
+			"エディタに未保存の変更がある状態でブラウザの「戻る」を押した際も、GUI の「戻る」と同じ未保存確認ダイアログを表示するようにしました。",
+			"スマホ表示時にエディタやサブフォルダから戻る際（GUI 戻る・ブラウザ戻る共通）、Instant Diary や各フォルダの直前のスクロール位置を保持・復元するようにしました。",
+			"テスト動作確認モード（--test）のダミー Vault を 100 本の Markdown（Instant Diary 60 本＋各フォルダ 40 本）へ拡充し、デフォルトで Instant Diary を有効化しました。",
+			"Service Worker のキャッシュ世代を v43 に更新し、ナビゲーションとスクロール保持の自動テストを追加しました。",
+		},
+	},
+	{
 		Version: "0.8.7",
 		Date:    "2026-12-08",
 		Changes: []string{

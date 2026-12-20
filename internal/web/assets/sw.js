@@ -1,4 +1,4 @@
-const CACHE_NAME = "vault-edit-pwa-v42";
+const CACHE_NAME = "vault-edit-pwa-v43";
 const FONT_CACHE_NAME = "vault-edit-fonts-v1";
 const STATIC_ASSETS = [
   "/",
