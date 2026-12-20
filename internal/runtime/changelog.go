@@ -8,6 +8,15 @@ type ReleaseNote struct {
 
 var Changelog = []ReleaseNote{
 	{
+		Version: "0.8.10",
+		Date:    "2026-12-21",
+		Changes: []string{
+			"サーバー CPU 温度表示を Raspberry Pi 環境限定とし、対象外環境では初回確認後にポーリングを自動停止するようにしました。",
+			"診断ログのフォールバック出力先や README の表記を標準エラー出力ベースへ整え、MIT ライセンス（LICENSE）を追加しました。",
+			"テスト動作確認モード（--test）のダミー Vault 内のパス表記を整理し、Service Worker キャッシュ世代を v44 に更新しました。",
+		},
+	},
+	{
 		Version: "0.8.9",
 		Date:    "2026-12-21",
 		Changes: []string{
